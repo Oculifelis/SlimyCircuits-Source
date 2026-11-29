@@ -1,0 +1,393 @@
+package com.slimycircuits.core;
+
+import java.util.Optional;
+import java.util.function.Function;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+/** Placing, removing and adjusting faces. Item creation is supplied by the version glue. */
+public final class Interact {
+    private Interact() {}
+
+    /** Item a face gives back when removed. Set by the registration code. */
+    public static Function<Face, ItemStack> DROP;
+    /** Item for a cover, given its registry name. Set by the registration code. */
+    public static Function<String, ItemStack> COVER_ITEM;
+
+    private static final double THICK = 2.0 / 16.0;
+    private static final double CENTRE = 2.5 / 16.0;
+
+    /** Plate box for the face whose support lies in direction s, in block-local coordinates. */
+    public static AABB plate(int s) {
+        return switch (s) {
+            case 0 -> new AABB(0, 0, 0, 1, THICK, 1);
+            case 1 -> new AABB(0, 1 - THICK, 0, 1, 1, 1);
+            case 2 -> new AABB(0, 0, 0, 1, 1, THICK);
+            case 3 -> new AABB(0, 0, 1 - THICK, 1, 1, 1);
+            case 4 -> new AABB(0, 0, 0, THICK, 1, 1);
+            default -> new AABB(1 - THICK, 0, 0, 1, 1, 1);
+        };
+    }
+
+    public static VoxelShape shape(CircuitBE be) {
+        VoxelShape out = Shapes.empty();
+        for (int i = 0; i < 6; i++) {
+            if (be.face(i) != null) out = Shapes.or(out, Shapes.create(plate(i)));
+        }
+        return out.isEmpty() ? Shapes.create(plate(0)) : out;
+    }
+
+    private static boolean sturdy(Level level, BlockPos pos, Direction support) {
+        BlockPos sp = pos.relative(support);
+        BlockState st = level.getBlockState(sp);
+        return st.isFaceSturdy(level, sp, support.getOpposite());
+    }
+
+    /** Arm mask from a local hit position on a face, or 0 for the centre. */
+    private static int armFor(Direction support, Vec3 local, boolean sneak) {
+        Direction best = null;
+        double bd = -1;
+        for (Direction d : Dirs.plane(support)) {
+            double off = (local.x - 0.5) * d.getStepX() + (local.y - 0.5) * d.getStepY() + (local.z - 0.5) * d.getStepZ();
+            if (off > bd) {
+                bd = off;
+                best = d;
+            }
+        }
+        if (best == null || bd < CENTRE) return sneak ? -1 : 0;
+        int mask = 1 << best.ordinal();
+        if (sneak) mask |= 1 << best.getOpposite().ordinal();
+        return mask;
+    }
+
+    private static int allArms(Direction support) {
+        int m = 0;
+        for (Direction d : Dirs.plane(support)) m |= 1 << d.ordinal();
+        return m;
+    }
+
+    private static boolean isCircuit(Level level, BlockPos pos) {
+        return level.getBlockState(pos).getBlock() == Circuits.BLOCK;
+    }
+
+    /** Choose the target space and support for a click. Returns {pos, supportOrdinal} or null. */
+    private static Object[] target(Level level, BlockPos clicked, Direction face, Vec3 hit) {
+        if (isCircuit(level, clicked)) {
+            CircuitBE be = Circuits.at(level, clicked);
+            if (be == null) return null;
+            Direction wanted = face.getOpposite();
+            if (be.face(wanted.ordinal()) == null && sturdy(level, clicked, wanted)) return new Object[] {clicked, wanted.ordinal()};
+            // choose the plate nearest the hit
+            Vec3 local = hit.subtract(clicked.getX(), clicked.getY(), clicked.getZ());
+            int best = -1;
+            double bd = 1e9;
+            for (int i = 0; i < 6; i++) {
+                if (be.face(i) == null) continue;
+                AABB b = plate(i);
+                double dx = Math.max(Math.max(b.minX - local.x, 0), local.x - b.maxX);
+                double dy = Math.max(Math.max(b.minY - local.y, 0), local.y - b.maxY);
+                double dz = Math.max(Math.max(b.minZ - local.z, 0), local.z - b.maxZ);
+                double d = dx * dx + dy * dy + dz * dz;
+                if (d < bd) {
+                    bd = d;
+                    best = i;
+                }
+            }
+            return best < 0 ? null : new Object[] {clicked, best};
+        }
+        BlockPos pos = clicked.relative(face);
+        Direction support = face.getOpposite();
+        if (!isCircuit(level, pos) && !level.getBlockState(pos).isAir()) return null;
+        if (!sturdy(level, pos, support)) return null;
+        return new Object[] {pos, support.ordinal()};
+    }
+
+    private static CircuitBE ensure(Level level, BlockPos pos) {
+        if (!isCircuit(level, pos)) {
+            if (!level.getBlockState(pos).isAir()) return null;
+            level.setBlock(pos, Circuits.BLOCK.defaultBlockState(), 3);
+        }
+        return Circuits.at(level, pos);
+    }
+
+    private static void finish(Level level, BlockPos pos, CircuitBE be) {
+        be.sync();
+        Net.solveAround(level, pos);
+        level.updateNeighborsAt(pos, Circuits.BLOCK);
+    }
+
+    private static void cleanup(Level level, BlockPos pos, CircuitBE be) {
+        if (be.count() == 0 && isCircuit(level, pos)) level.removeBlock(pos, false);
+    }
+
+    /** Place or extend paste. Returns the paste used (0 when nothing changed). */
+    public static int placePaste(Level level, Player pl, BlockPos clicked, Direction face, Vec3 hit, int avail) {
+        Object[] t = target(level, clicked, face, hit);
+        if (t == null) return 0;
+        BlockPos pos = (BlockPos) t[0];
+        int s = (Integer) t[1];
+        Direction sup = Dirs.D[s];
+        CircuitBE existing = Circuits.at(level, pos);
+        if (existing != null && existing.cover != null) return 0;
+        Vec3 local = hit.subtract(pos.getX(), pos.getY(), pos.getZ());
+        if (!isCircuit(level, clicked)) local = centreFallback(local, sup);
+        int arms = armFor(sup, local, pl.isShiftKeyDown());
+        if (arms == -1) arms = allArms(sup);
+        Face cur = existing == null ? null : existing.face(s);
+        if (cur != null) {
+            if (!cur.isPaste()) return 0;
+            int add = arms & ~cur.arms;
+            int cost = Integer.bitCount(add);
+            if (arms == 0 || cost == 0 || cost > avail) return 0;
+            cur.arms |= add;
+            finish(level, pos, existing);
+            return cost;
+        }
+        int cost = Math.max(1, Integer.bitCount(arms));
+        if (cost > avail) return 0;
+        CircuitBE be = ensure(level, pos);
+        if (be == null) return 0;
+        Face f = Face.paste();
+        f.arms = arms;
+        be.faces[s] = f;
+        finish(level, pos, be);
+        return cost;
+    }
+
+    /** A hit on the neighbour block's face lies on the plane of the new support; shift it to the middle band. */
+    private static Vec3 centreFallback(Vec3 local, Direction sup) {
+        double x = local.x, y = local.y, z = local.z;
+        // coordinates along the support axis are irrelevant to armFor, which only reads in-plane offsets
+        if (sup.getAxis() == Direction.Axis.X) x = 0.5;
+        if (sup.getAxis() == Direction.Axis.Y) y = 0.5;
+        if (sup.getAxis() == Direction.Axis.Z) z = 0.5;
+        return new Vec3(((x % 1) + 1) % 1, ((y % 1) + 1) % 1, ((z % 1) + 1) % 1);
+    }
+
+    /** kind is REPEATER, COMPARATOR or PART; part is the Part ordinal when kind is PART. */
+    public static boolean placeComponent(Level level, Player pl, BlockPos clicked, Direction face, Vec3 hit, int kind, int part) {
+        Object[] t = target(level, clicked, face, hit);
+        if (t == null) return false;
+        BlockPos pos = (BlockPos) t[0];
+        int s = (Integer) t[1];
+        CircuitBE existing = Circuits.at(level, pos);
+        if (existing != null && (existing.face(s) != null || existing.cover != null)) return false;
+        Direction sup = Dirs.D[s];
+        Direction front = Dirs.bestInPlane(sup, pl.getLookAngle());
+        if (front == null) return false;
+        CircuitBE be = ensure(level, pos);
+        if (be == null) return false;
+        Face f = new Face();
+        f.kind = kind;
+        f.part = part;
+        f.facing = front.ordinal();
+        f.start = level.getGameTime();
+        be.faces[s] = f;
+        finish(level, pos, be);
+        return true;
+    }
+
+    /** What a click would place, for the hologram preview. Never changes the level. */
+    public static final class Preview {
+        public final BlockPos pos;
+        public final Face[] faces = new Face[6];
+
+        Preview(BlockPos pos) {
+            this.pos = pos;
+        }
+    }
+
+    /**
+     * The piece a right click with this item would add, or null when the click would do nothing. Follows placePaste and placeComponent.
+     * kind is Face.PASTE, REPEATER, COMPARATOR or PART; avail is the paste the player can spend.
+     */
+    public static Preview preview(Level level, Player pl, BlockPos clicked, Direction face, Vec3 hit, int kind, int part, int avail) {
+        Object[] t = target(level, clicked, face, hit);
+        if (t == null) return null;
+        BlockPos pos = (BlockPos) t[0];
+        int s = (Integer) t[1];
+        Direction sup = Dirs.D[s];
+        CircuitBE existing = Circuits.at(level, pos);
+        if (existing != null && existing.cover != null) return null;
+        Face cur = existing == null ? null : existing.face(s);
+        Preview out = new Preview(pos);
+        if (kind == Face.PASTE) {
+            Vec3 local = hit.subtract(pos.getX(), pos.getY(), pos.getZ());
+            if (!isCircuit(level, clicked)) local = centreFallback(local, sup);
+            int arms = armFor(sup, local, pl.isShiftKeyDown());
+            if (arms == -1) arms = allArms(sup);
+            Face f = Face.paste();
+            if (cur != null) {
+                if (!cur.isPaste()) return null;
+                int add = arms & ~cur.arms;
+                int cost = Integer.bitCount(add);
+                if (arms == 0 || cost == 0 || cost > avail) return null;
+                f.arms = add;
+            } else {
+                if (Math.max(1, Integer.bitCount(arms)) > avail) return null;
+                f.arms = arms;
+            }
+            out.faces[s] = f;
+            return out;
+        }
+        if (cur != null) return null;
+        Direction front = Dirs.bestInPlane(sup, pl.getLookAngle());
+        if (front == null) return null;
+        Face f = new Face();
+        f.kind = kind;
+        f.part = part;
+        f.facing = front.ordinal();
+        if (kind == Face.REPEATER) f.delay = 1;
+        out.faces[s] = f;
+        return out;
+    }
+
+    /** Set or clear a slab cover on a space with exactly one face. */
+    public static boolean setCover(Level level, BlockPos pos, String name) {
+        CircuitBE be = Circuits.at(level, pos);
+        if (be == null || be.count() != 1 || be.cover != null) return false;
+        be.cover = name;
+        finish(level, pos, be);
+        return true;
+    }
+
+    private static int pick(CircuitBE be, BlockPos pos, Vec3 from, Vec3 to) {
+        int best = -1;
+        double bd = 1e18;
+        for (int i = 0; i < 6; i++) {
+            if (be.face(i) == null) continue;
+            Optional<Vec3> r = plate(i).move(pos).clip(from, to);
+            if (r.isPresent()) {
+                double d = r.get().distanceToSqr(from);
+                if (d < bd) {
+                    bd = d;
+                    best = i;
+                }
+            }
+        }
+        return best;
+    }
+
+    private static void give(Level level, BlockPos pos, ItemStack st) {
+        if (st != null && !st.isEmpty()) Block.popResource(level, pos, st);
+    }
+
+    /** Remove the cover, an arm, or the face under the cursor. */
+    public static boolean remove(Level level, Player pl, BlockPos pos, Vec3 from, Vec3 to, boolean drop) {
+        CircuitBE be = Circuits.at(level, pos);
+        if (be == null) return false;
+        if (be.cover != null) {
+            if (drop && COVER_ITEM != null) give(level, pos, COVER_ITEM.apply(be.cover));
+            be.cover = null;
+            finish(level, pos, be);
+            return true;
+        }
+        int s = pick(be, pos, from, to);
+        if (s < 0) s = be.firstIndex();
+        if (s < 0) return false;
+        Face f = be.faces[s];
+        boolean whole = true;
+        Face given = f;
+        if (f.isPaste() && f.arms != 0) {
+            Optional<Vec3> r = plate(s).move(pos).clip(from, to);
+            Vec3 local = r.map(v -> v.subtract(pos.getX(), pos.getY(), pos.getZ())).orElse(new Vec3(0.5, 0.5, 0.5));
+            int mask = armFor(Dirs.D[s], local, pl.isShiftKeyDown());
+            if (mask == -1) mask = f.arms;
+            mask &= f.arms;
+            if (mask != 0) {
+                whole = false;
+                given = Face.paste();
+                given.arms = mask;
+                f.arms &= ~mask;
+            }
+        }
+        if (whole) be.faces[s] = null;
+        if (drop && DROP != null) give(level, pos, DROP.apply(given));
+        be.sync();
+        cleanup(level, pos, be);
+        Net.solveAround(level, pos);
+        level.updateNeighborsAt(pos, Circuits.BLOCK);
+        for (Direction d : Dirs.D) level.updateNeighborsAt(pos.relative(d), Circuits.BLOCK);
+        return true;
+    }
+
+    /** Right click with an empty hand: cycle the setting of the face under the cursor. */
+    public static boolean use(Level level, Player pl, BlockPos pos, Vec3 from, Vec3 to) {
+        CircuitBE be = Circuits.at(level, pos);
+        if (be == null || be.cover != null) return false;
+        int s = pick(be, pos, from, to);
+        if (s < 0) return false;
+        Face f = be.faces[s];
+        boolean changed = false;
+        if (f.kind == Face.REPEATER) {
+            f.delay = f.delay % 4 + 1;
+            changed = true;
+        } else if (f.kind == Face.COMPARATOR) {
+            f.mode = 1 - f.mode;
+            changed = true;
+        } else if (f.kind == Face.PART && f.partType().hasSetting()) {
+            f.setting = (f.setting + 1) % f.partType().settingCount();
+            f.start = level.getGameTime();
+            changed = true;
+        }
+        if (changed) {
+            f.pending = -1;
+            be.sync();
+            level.updateNeighborsAt(pos, Circuits.BLOCK);
+        }
+        return changed;
+    }
+
+    /** Drop every face whose support is gone. Returns true when the space emptied. */
+    /** After the block is gone: wake the pieces around its neighbours too, so paste wrapped over an edge re-solves. */
+    public static void afterRemoved(Level level, BlockPos pos) {
+        if (level.isClientSide()) return;
+        for (Direction d : Dirs.D) level.updateNeighborsAt(pos.relative(d), Circuits.BLOCK);
+    }
+
+    public static boolean checkSupport(Level level, BlockPos pos) {
+        CircuitBE be = Circuits.at(level, pos);
+        if (be == null) return false;
+        boolean any = false;
+        for (int i = 0; i < 6; i++) {
+            Face f = be.faces[i];
+            if (f == null) continue;
+            if (!sturdy(level, pos, Dirs.D[i])) {
+                be.faces[i] = null;
+                if (DROP != null) give(level, pos, DROP.apply(f));
+                any = true;
+            }
+        }
+        if (!any) return false;
+        if (be.count() == 0) {
+            if (be.cover != null && COVER_ITEM != null) give(level, pos, COVER_ITEM.apply(be.cover));
+            be.cover = null;
+            level.removeBlock(pos, false);
+            Net.solveAround(level, pos);
+            return true;
+        }
+        be.sync();
+        Net.solveAround(level, pos);
+        return false;
+    }
+
+    /** Give back everything when the block is replaced by something else. */
+    public static void dropAll(Level level, BlockPos pos, CircuitBE be) {
+        for (int i = 0; i < 6; i++) {
+            Face f = be.faces[i];
+            if (f != null && DROP != null) give(level, pos, DROP.apply(f));
+            be.faces[i] = null;
+        }
+        if (be.cover != null && COVER_ITEM != null) give(level, pos, COVER_ITEM.apply(be.cover));
+        be.cover = null;
+    }
+}
