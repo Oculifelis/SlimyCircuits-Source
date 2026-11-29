@@ -1,0 +1,11 @@
+build/
+.gradle/
+run/
+run-*/
+*.log
+out/
+.idea/
+/DECISIONS.md
+/tools/out/
+/art/donors/
+/devrepo/

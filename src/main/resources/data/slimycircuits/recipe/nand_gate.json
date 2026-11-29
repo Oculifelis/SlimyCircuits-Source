@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "slimycircuits:and_gate",
+    "slimycircuits:not_gate"
+  ],
+  "result": {
+    "id": "slimycircuits:nand_gate",
+    "count": 1
+  }
+}

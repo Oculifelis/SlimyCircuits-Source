@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "minecraft:repeater",
+    "minecraft:slime_ball"
+  ],
+  "result": {
+    "id": "slimycircuits:sticky_repeater",
+    "count": 1
+  }
+}

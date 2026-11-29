@@ -1,0 +1,21 @@
+{
+  "_comment": "Tint of Redstone Paste by signal strength, 0 (off) to 15. Resource packs can replace this file.",
+  "colors": [
+    "#81DB53",
+    "#87E657",
+    "#96E753",
+    "#A6E94F",
+    "#B8EB4B",
+    "#CCED47",
+    "#E0EF43",
+    "#F0EA3F",
+    "#F2D73A",
+    "#F4C136",
+    "#F6AA31",
+    "#F8922D",
+    "#FA7828",
+    "#FB5D23",
+    "#FD401E",
+    "#FF2119"
+  ]
+}
