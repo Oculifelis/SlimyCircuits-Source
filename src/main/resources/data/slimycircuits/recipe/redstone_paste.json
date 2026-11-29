@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "minecraft:redstone",
+    "minecraft:slime_ball"
+  ],
+  "result": {
+    "id": "slimycircuits:redstone_paste",
+    "count": 4
+  }
+}

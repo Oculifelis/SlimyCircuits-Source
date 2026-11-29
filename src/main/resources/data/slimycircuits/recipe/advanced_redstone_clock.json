@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "slimycircuits:redstone_clock",
+    "minecraft:comparator"
+  ],
+  "result": {
+    "id": "slimycircuits:advanced_redstone_clock",
+    "count": 1
+  }
+}

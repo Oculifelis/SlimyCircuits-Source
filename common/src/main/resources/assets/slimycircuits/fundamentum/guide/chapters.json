@@ -1,0 +1,11 @@
+{
+  "title": "Slimy Circuits",
+  "icon": "slimycircuits:redstone_paste",
+  "chapters": [
+    {
+      "id": "circuits",
+      "title": "Surface Circuits",
+      "icon": "slimycircuits:redstone_paste"
+    }
+  ]
+}

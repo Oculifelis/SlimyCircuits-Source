@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "minecraft:comparator",
+    "minecraft:slime_ball"
+  ],
+  "result": {
+    "id": "slimycircuits:sticky_comparator",
+    "count": 1
+  }
+}

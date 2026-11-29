@@ -1,0 +1,110 @@
+package com.slimycircuits.mod;
+
+import com.slimycircuits.core.Circuits;
+import com.slimycircuits.core.Face;
+import com.slimycircuits.core.Interact;
+import com.slimycircuits.core.Logic;
+import com.slimycircuits.core.Part;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Supplier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.registries.DeferredBlock;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredItem;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+@Mod(SlimyCircuits.MOD_ID)
+public final class SlimyCircuits {
+    public static final String MOD_ID = "slimycircuits";
+
+    public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MOD_ID);
+    public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MOD_ID);
+    public static final DeferredRegister<BlockEntityType<?>> BE_TYPES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, MOD_ID);
+    public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MOD_ID);
+
+    public static final DeferredBlock<CircuitBlock> CIRCUIT = BLOCKS.registerBlock("surface_circuit", CircuitBlock::new,
+            p -> p.noCollision().noOcclusion().strength(0.5F).replaceable().noLootTable());
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CircuitEntity>> CIRCUIT_BE = BE_TYPES.register("surface_circuit",
+            () -> new BlockEntityType<>(CircuitEntity::new, CIRCUIT.get()));
+
+    public static final DeferredItem<CircuitItem> PASTE = ITEMS.registerItem("redstone_paste", p -> new CircuitItem(CircuitItem.PASTE, 0, p));
+    public static final DeferredItem<CircuitItem> REPEATER = ITEMS.registerItem("sticky_repeater", p -> new CircuitItem(CircuitItem.REPEATER, 0, p));
+    public static final DeferredItem<CircuitItem> COMPARATOR = ITEMS.registerItem("sticky_comparator", p -> new CircuitItem(CircuitItem.COMPARATOR, 0, p));
+    public static final List<DeferredItem<CircuitItem>> PARTS = new ArrayList<>();
+
+    static {
+        for (Part p : Part.ALL) {
+            PARTS.add(ITEMS.registerItem(p.id, ip -> new CircuitItem(CircuitItem.PART, p.ordinal(), ip)));
+        }
+    }
+
+    public static final Supplier<CreativeModeTab> TAB = TABS.register("main", () -> CreativeModeTab.builder()
+            .title(net.minecraft.network.chat.Component.translatable("itemGroup.slimycircuits"))
+            .icon(() -> new ItemStack(PASTE.get()))
+            .displayItems((params, out) -> {
+                out.accept(PASTE.get());
+                out.accept(REPEATER.get());
+                out.accept(COMPARATOR.get());
+                for (DeferredItem<CircuitItem> p : PARTS) out.accept(p.get());
+            }).build());
+
+    public SlimyCircuits(IEventBus bus) {
+        BLOCKS.register(bus);
+        ITEMS.register(bus);
+        BE_TYPES.register(bus);
+        TABS.register(bus);
+        Interact.DROP = SlimyCircuits::dropFor;
+        Interact.COVER_ITEM = name -> {
+            Block b = BuiltInRegistries.BLOCK.getValue(Identifier.parse(name));
+            return new ItemStack(b.asItem());
+        };
+        Logic.ANALOG = (st, lv, ps, d) -> st.getAnalogOutputSignal(lv, ps, d);
+        com.slimycircuits.core.Net.WIRE_POWER = st -> st.getBlock() instanceof net.minecraft.world.level.block.RedstoneWireBlock ? st.getValue(net.minecraft.world.level.block.RedstoneWireBlock.POWER) : -1;
+        NeoForge.EVENT_BUS.register(new Events());
+    }
+
+    public static ItemStack dropFor(Face f) {
+        return switch (f.kind) {
+            case Face.PASTE -> new ItemStack(PASTE.get(), Math.max(1, Integer.bitCount(f.arms)));
+            case Face.REPEATER -> new ItemStack(REPEATER.get());
+            case Face.COMPARATOR -> new ItemStack(COMPARATOR.get());
+            default -> new ItemStack(PARTS.get(f.part).get());
+        };
+    }
+
+    public static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath(MOD_ID, path);
+    }
+
+    public static final class Events {
+        @SubscribeEvent
+        public void leftClick(PlayerInteractEvent.LeftClickBlock event) {
+            var level = event.getLevel();
+            BlockPos pos = event.getPos();
+            if (level.getBlockState(pos).getBlock() != Circuits.BLOCK) return;
+            event.setCanceled(true);
+            if (level.isClientSide() || event.getAction() != PlayerInteractEvent.LeftClickBlock.Action.START) return;
+            var pl = event.getEntity();
+            Vec3 from = pl.getEyePosition();
+            Vec3 to = from.add(pl.getLookAngle().scale(6));
+            Interact.remove(level, pl, pos, from, to, !pl.isCreative());
+        }
+    }
+}
