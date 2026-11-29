@@ -1,0 +1,41 @@
+package com.slimycircuits.mod;
+
+import com.slimycircuits.core.CircuitBE;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.world.level.block.state.BlockState;
+
+public class CircuitEntity extends CircuitBE {
+    public CircuitEntity(BlockPos pos, BlockState state) {
+        super(SlimyCircuits.CIRCUIT_BE.get(), pos, state);
+    }
+
+    @Override
+    protected void saveAdditional(CompoundTag tag) {
+        super.saveAdditional(tag);
+        tag.putIntArray("faces", packFaces());
+        if (cover != null) tag.putString("cover", cover);
+    }
+
+    @Override
+    public void load(CompoundTag tag) {
+        super.load(tag);
+        unpackFaces(tag.getIntArray("faces"));
+        cover = tag.contains("cover") ? tag.getString("cover") : null;
+    }
+
+    @Override
+    public CompoundTag getUpdateTag() {
+        CompoundTag t = new CompoundTag();
+        saveAdditional(t);
+        return t;
+    }
+
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+}

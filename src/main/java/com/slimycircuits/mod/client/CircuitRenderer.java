@@ -1,0 +1,88 @@
+package com.slimycircuits.mod.client;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import com.slimycircuits.core.CircuitBE;
+import com.slimycircuits.core.Mesh;
+import com.slimycircuits.mod.CircuitEntity;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.SlabType;
+
+public class CircuitRenderer implements BlockEntityRenderer<CircuitEntity> {
+    /** Renderers are rebuilt on every resource reload, so the paste tint table is read here. */
+    public CircuitRenderer(BlockEntityRendererProvider.Context ctx) {
+        var res = Minecraft.getInstance().getResourceManager().getResource(new ResourceLocation("slimycircuits", Mesh.TINT_FILE));
+        if (res.isEmpty()) {
+            Mesh.resetPasteTints();
+            return;
+        }
+        try (java.io.Reader in = res.get().openAsReader()) {
+            Mesh.loadPasteTints(in);
+        } catch (java.io.IOException e) {
+            Mesh.resetPasteTints();
+        }
+    }
+
+    @Override
+    public void render(CircuitEntity be, float partial, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        var quads = Mesh.build(be);
+        if (!quads.isEmpty()) {
+            VertexConsumer vc = buffers.getBuffer(RenderType.cutout());
+            var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+            var m = pose.last();
+            for (Mesh.Quad q : quads) {
+                TextureAtlasSprite sp = atlas.apply(new ResourceLocation(q.sprite));
+                for (int pass = 0; pass < 2; pass++) {
+                    for (int k = 0; k < 4; k++) {
+                        int i = pass == 0 ? k : 3 - k;
+                        float u = sp.getU0() + (sp.getU1() - sp.getU0()) * q.uv[i * 2];
+                        float v = sp.getV0() + (sp.getV1() - sp.getV0()) * q.uv[i * 2 + 1];
+                        vc.vertex(m.pose(), q.p[i * 3], q.p[i * 3 + 1], q.p[i * 3 + 2])
+                                .color(q.r, q.g, q.b, 1f)
+                                .uv(u, v)
+                                .overlayCoords(OverlayTexture.NO_OVERLAY)
+                                .uv2(light)
+                                .normal(m.normal(), q.nx, q.ny, q.nz)
+                                .endVertex();
+                    }
+                }
+            }
+        }
+        if (be.cover != null && be.count() == 1) renderCover(be, pose, buffers, light, overlay);
+    }
+
+    private void renderCover(CircuitBE be, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        Block b = BuiltInRegistries.BLOCK.get(new ResourceLocation(be.cover));
+        BlockState st = b instanceof SlabBlock ? b.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM)
+                : net.minecraft.world.level.block.Blocks.STONE_SLAB.defaultBlockState();
+        Direction s = Direction.values()[be.firstIndex()];
+        pose.pushPose();
+        pose.translate(0.5, 0.5, 0.5);
+        switch (s) {
+            case UP -> pose.mulPose(Axis.XP.rotationDegrees(180));
+            case NORTH -> pose.mulPose(Axis.XP.rotationDegrees(90));
+            case SOUTH -> pose.mulPose(Axis.XP.rotationDegrees(-90));
+            case WEST -> pose.mulPose(Axis.ZP.rotationDegrees(-90));
+            case EAST -> pose.mulPose(Axis.ZP.rotationDegrees(90));
+            default -> {}
+        }
+        pose.translate(-0.5, -0.5, -0.5);
+        Minecraft.getInstance().getBlockRenderer().renderSingleBlock(st, pose, buffers, light, overlay);
+        pose.popPose();
+    }
+}

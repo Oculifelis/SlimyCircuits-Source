@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    {
+      "item": "minecraft:lever"
+    },
+    {
+      "item": "minecraft:repeater"
+    },
+    {
+      "item": "slimycircuits:redstone_paste"
+    }
+  ],
+  "result": {
+    "item": "slimycircuits:rotary_switch",
+    "count": 1
+  }
+}

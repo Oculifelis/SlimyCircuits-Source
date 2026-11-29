@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    {
+      "item": "minecraft:stone"
+    },
+    {
+      "item": "minecraft:comparator"
+    },
+    {
+      "item": "minecraft:repeater"
+    },
+    {
+      "item": "slimycircuits:redstone_paste"
+    }
+  ],
+  "result": {
+    "item": "slimycircuits:synchronizer",
+    "count": 1
+  }
+}

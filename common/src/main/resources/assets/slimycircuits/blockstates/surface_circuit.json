@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "slimycircuits:block/surface_circuit"
+    }
+  }
+}
