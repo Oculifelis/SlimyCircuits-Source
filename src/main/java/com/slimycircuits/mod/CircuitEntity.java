@@ -18,6 +18,7 @@ public class CircuitEntity extends CircuitBE {
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
         tag.putIntArray("faces", packFaces());
+        tag.putIntArray("face_extra", packExtra());
         if (cover != null) tag.putString("cover", cover);
     }
 
@@ -25,6 +26,7 @@ public class CircuitEntity extends CircuitBE {
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         unpackFaces(tag.getIntArray("faces"));
+        if (tag.contains("face_extra")) unpackExtra(tag.getIntArray("face_extra"));
         cover = tag.contains("cover") ? tag.getString("cover") : null;
     }
 

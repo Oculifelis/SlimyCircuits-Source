@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "slimycircuits:block/hold_switch"
+    },
+    "facing=east": {
+      "model": "slimycircuits:block/hold_switch",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "slimycircuits:block/hold_switch",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "slimycircuits:block/hold_switch",
+      "y": 270
+    }
+  }
+}
