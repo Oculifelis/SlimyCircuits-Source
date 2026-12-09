@@ -18,7 +18,6 @@ import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.RenderShape;
-import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -102,7 +101,7 @@ public class CircuitBlock extends BaseEntityBlock {
     @Override
     protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if (stack.getItem() instanceof CircuitItem) return InteractionResult.PASS;
-        if (stack.getItem() instanceof BlockItem bi && bi.getBlock() instanceof SlabBlock) {
+        if (stack.getItem() instanceof BlockItem bi && Interact.acceptsCover(bi.getBlock())) {
             if (level.isClientSide()) return InteractionResult.SUCCESS;
             String name = BuiltInRegistries.BLOCK.getKey(bi.getBlock()).toString();
             if (Interact.setCover(level, pos, name)) {

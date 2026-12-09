@@ -34,6 +34,26 @@
         "amount": 2
       }
     ],
+    "slimycircuits:axon_strip": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 3
+      },
+      {
+        "aspect": "thaumaturge:motus",
+        "amount": 3
+      }
+    ],
+    "slimycircuits:bit_strip": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:ordo",
+        "amount": 3
+      }
+    ],
     "slimycircuits:counter": [
       {
         "aspect": "thaumaturge:machina",
@@ -48,6 +68,16 @@
         "amount": 3
       }
     ],
+    "slimycircuits:fade_gel": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:ordo",
+        "amount": 2
+      }
+    ],
     "slimycircuits:fast_repeater": [
       {
         "aspect": "thaumaturge:machina",
@@ -60,6 +90,46 @@
       {
         "aspect": "thaumaturge:motus",
         "amount": 5
+      }
+    ],
+    "slimycircuits:gap_gel": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:ordo",
+        "amount": 3
+      }
+    ],
+    "slimycircuits:hold_switch": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 8
+      },
+      {
+        "aspect": "thaumaturge:ordo",
+        "amount": 3
+      }
+    ],
+    "slimycircuits:lichen_tile": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 3
+      },
+      {
+        "aspect": "thaumaturge:permutatio",
+        "amount": 3
+      }
+    ],
+    "slimycircuits:memory_vein": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:ordo",
+        "amount": 3
       }
     ],
     "slimycircuits:multiplexer": [
@@ -212,6 +282,20 @@
         "amount": 5
       }
     ],
+    "slimycircuits:slow_ooze": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:motus",
+        "amount": 3
+      },
+      {
+        "aspect": "thaumaturge:permutatio",
+        "amount": 3
+      }
+    ],
     "slimycircuits:slow_repeater": [
       {
         "aspect": "thaumaturge:machina",
@@ -224,6 +308,16 @@
       {
         "aspect": "thaumaturge:vinculum",
         "amount": 5
+      }
+    ],
+    "slimycircuits:spark_blob": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:potentia",
+        "amount": 3
       }
     ],
     "slimycircuits:sr_flip_flop": [
@@ -326,6 +420,20 @@
       {
         "aspect": "thaumaturge:cognitio",
         "amount": 3
+      }
+    ],
+    "slimycircuits:triple_ooze": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 8
+      },
+      {
+        "aspect": "thaumaturge:motus",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:permutatio",
+        "amount": 5
       }
     ],
     "slimycircuits:wireless_receiver": [

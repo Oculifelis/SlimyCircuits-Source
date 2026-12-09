@@ -40,15 +40,16 @@ public class CircuitRenderer implements BlockEntityRenderer<CircuitEntity, Circu
 
     /** Renderers are rebuilt on every resource reload, so the paste tint table is read here. */
     public CircuitRenderer(BlockEntityRendererProvider.Context ctx) {
+        boolean contrast = Minecraft.getInstance().getResourcePackRepository().getSelectedIds().contains("high_contrast");
         var res = Minecraft.getInstance().getResourceManager().getResource(Identifier.fromNamespaceAndPath("slimycircuits", Mesh.TINT_FILE));
         if (res.isEmpty()) {
-            Mesh.resetPasteTints();
+            Mesh.resetPasteTints(contrast);
             return;
         }
         try (java.io.Reader in = res.get().openAsReader()) {
-            Mesh.loadPasteTints(in);
+            Mesh.loadPasteTints(in, contrast);
         } catch (java.io.IOException e) {
-            Mesh.resetPasteTints();
+            Mesh.resetPasteTints(contrast);
         }
     }
 

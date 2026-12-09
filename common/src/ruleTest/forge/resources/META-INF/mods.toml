@@ -1,0 +1,7 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+[[mods]]
+modId="circuitrulechecks"
+version="1"
+displayName="Circuit rule checks"
