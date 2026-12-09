@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "minecraft:smooth_stone",
+    "minecraft:slime_ball",
+    "minecraft:comparator",
+    "minecraft:repeater",
+    "slimycircuits:redstone_paste"
+  ],
+  "result": {
+    "id": "slimycircuits:hold_switch",
+    "count": 1
+  }
+}

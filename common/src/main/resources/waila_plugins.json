@@ -1,0 +1,8 @@
+{
+  "slimycircuits:faces": {
+    "entrypoints": {
+      "client": "com.slimycircuits.compat.CircuitWthit"
+    },
+    "side": "client"
+  }
+}

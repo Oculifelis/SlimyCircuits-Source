@@ -1,0 +1,65 @@
+def mode = project.property('circuitRuleTest').toString()
+if (!(mode in ['defaults', 'override'])) throw new GradleException('Use circuitRuleTest=defaults or override')
+def forge = minecraft_version == '1.20.1'
+def loader = forge ? 'forge' : 'neoforge'
+def checks = file('common/src/ruleTest')
+def testDir = layout.buildDirectory.dir('rule-tests/' + mode).get().asFile
+sourceSets {
+    circuitRules {
+        java.srcDir new File(checks, 'java')
+        java.srcDir new File(checks, loader + '/java')
+        resources.srcDir new File(checks, loader + '/resources')
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+}
+if (forge) {
+    minecraft.runs.server {
+        workingDirectory testDir
+        property 'slimycircuits.ruleTest', mode
+        property 'java.awt.headless', 'true'
+        mods { circuitrulechecks { source sourceSets.circuitRules } }
+    }
+} else {
+    neoForge.mods { circuitrulechecks { sourceSet(sourceSets.circuitRules) } }
+    neoForge.runs.server {
+        gameDirectory = testDir
+        systemProperty 'slimycircuits.ruleTest', mode
+        jvmArgument '-Djava.awt.headless=true'
+    }
+}
+if (!forge) {
+    tasks.register('stageCircuitRuleMods', Sync) {
+        from file('run/mods')
+        include 'fundamentum-*.jar', 'curios-*.jar', 'Patchouli-*.jar', 'patchouli-*.jar'
+        exclude '*-api.jar', '*-sources.jar'
+        into new File(testDir, 'mods')
+    }
+}
+tasks.matching { it.name == 'runServer' }.configureEach {
+    if (!forge) dependsOn tasks.named('stageCircuitRuleMods')
+    dependsOn tasks.named('circuitRulesClasses')
+    doFirst {
+        testDir.mkdirs()
+        java.nio.file.Files.deleteIfExists(new File(testDir, 'circuit-rules.passed').toPath())
+        new File(testDir, 'eula.txt').text = 'eula=true\n'
+        new File(testDir, 'server.properties').text = 'server-ip=127.0.0.1\nserver-port=0\nonline-mode=false\nlevel-seed=0\ngenerate-structures=false\n'
+        if (mode == 'override') {
+            def pack = new File(testDir, 'world/datapacks/circuit_rules')
+            project.copy { from new File(checks, 'override'); into pack }
+            project.copy {
+                from new File(checks, 'excluded_slab_covers.json')
+                into new File(pack, 'data/slimycircuits/tags/' + (forge ? 'blocks' : 'block'))
+            }
+            def formats = ['1.20.1': 15, '1.21.1': 48, '26.1.2': [101, 1], '26.2': [107, 1], '26.3': [121, 0]]
+            def fmt = formats[minecraft_version]
+            def header = fmt instanceof List ? [min_format: fmt, max_format: fmt] : [pack_format: fmt]
+            header.description = 'Circuit rule checks'
+            new File(pack, 'pack.mcmeta').text = groovy.json.JsonOutput.toJson([pack: header])
+        }
+    }
+    doLast {
+        def marker = new File(testDir, 'circuit-rules.passed')
+        if (!marker.isFile() || marker.text != mode) throw new GradleException('Circuit rule checks failed for ' + mode)
+    }
+}

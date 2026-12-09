@@ -141,25 +141,71 @@ public final class Mesh {
     private static final int[] DEFAULT_TINTS = {0x81DB53, 0x87E657, 0x96E753, 0xA6E94F, 0xB8EB4B, 0xCCED47, 0xE0EF43, 0xF0EA3F,
             0xF2D73A, 0xF4C136, 0xF6AA31, 0xF8922D, 0xFA7828, 0xFB5D23, 0xFD401E, 0xFF2119};
     private static int[] tints = DEFAULT_TINTS;
+    private static boolean strengthDots;
 
-    /** Reads {"colors": ["#RRGGBB", ...]} (index = signal strength 0-15); a bad or short file keeps the defaults for the rest. */
-    public static void loadPasteTints(java.io.Reader in) {
-        int[] t = DEFAULT_TINTS.clone();
+    public static void loadPasteTints(java.io.Reader in) { loadPasteTints(in, false); }
+
+    public static void loadPasteTints(java.io.Reader in, boolean highContrastPack) {
+        resetPasteTints(highContrastPack);
         try {
-            com.google.gson.JsonArray a = com.google.gson.JsonParser.parseReader(in).getAsJsonObject().getAsJsonArray("colors");
-            for (int i = 0; i < Math.min(16, a.size()); i++) {
-                String c = a.get(i).getAsString().trim();
-                if (c.startsWith("#")) c = c.substring(1);
-                t[i] = Integer.parseInt(c, 16) & 0xFFFFFF;
+            var config = com.google.gson.JsonParser.parseReader(in).getAsJsonObject();
+            if (config.has("high_contrast")) strengthDots |= config.get("high_contrast").getAsBoolean();
+            if (!config.has("colors")) return;
+            var colors = config.getAsJsonArray("colors");
+            int[] palette = DEFAULT_TINTS.clone();
+            for (int i = 0; i < Math.min(palette.length, colors.size()); i++) {
+                String color = colors.get(i).getAsString().trim();
+                if (color.startsWith("#")) color = color.substring(1);
+                palette[i] = Integer.parseInt(color, 16) & 0xFFFFFF;
             }
-        } catch (RuntimeException e) {
-            t = DEFAULT_TINTS;
+            tints = palette;
+        } catch (RuntimeException ignored) {
+            tints = DEFAULT_TINTS;
         }
-        tints = t;
     }
 
-    public static void resetPasteTints() {
+    public static void resetPasteTints() { resetPasteTints(false); }
+
+    public static void resetPasteTints(boolean highContrastPack) {
         tints = DEFAULT_TINTS;
+        strengthDots = highContrastPack;
+    }
+
+    private static void strengthDots(List<Quad> out, Direction support, Direction up, int power) {
+        for (int i = 0; i < Math.min(15, power); i++) {
+            float x = 0.33f + (i % 4) * 0.095f, y = 0.33f + (i / 4) * 0.095f;
+            addUv(out, support, up, TRAIL + 0.0015f, "minecraft:block/white_concrete",
+                    x, y, x + 0.065f, y + 0.065f, 0, 0, 1, 1, null);
+        }
+    }
+
+    /** Rows of a 3x5 font, top row first, three bits each with the left column high. */
+    private static final int[][] FONT = {
+            {7, 5, 5, 5, 7}, {2, 6, 2, 2, 7}, {7, 1, 7, 4, 7}, {7, 1, 7, 1, 7}, {5, 5, 7, 1, 1},
+            {7, 4, 7, 1, 7}, {7, 4, 7, 5, 7}, {7, 1, 1, 1, 1}, {7, 5, 7, 5, 7}, {7, 5, 7, 1, 7}};
+    private static final float DIGIT_PX = 0.03f;
+    private static final float[] DIGIT_RED = {1f, 0.15f, 0.1f};
+
+    /** The 0-15 level of an analog part as small red digits in a dark window on the plate. */
+    private static void digits(List<Quad> out, Direction s, Direction up, int level) {
+        int v = Math.max(0, Math.min(15, level));
+        float x0 = 0.365f, y0 = 0.3f;
+        addUv(out, s, up, PLATE + 0.003f, "minecraft:block/black_concrete", x0, y0, x0 + 9 * DIGIT_PX, y0 + 7 * DIGIT_PX, 0, 0, 1, 1, null);
+        if (v >= 10) {
+            digit(out, s, up, 1, x0 + DIGIT_PX, y0 + DIGIT_PX);
+            digit(out, s, up, v - 10, x0 + 5 * DIGIT_PX, y0 + DIGIT_PX);
+        } else digit(out, s, up, v, x0 + 3 * DIGIT_PX, y0 + DIGIT_PX);
+    }
+
+    private static void digit(List<Quad> out, Direction s, Direction up, int n, float x, float y) {
+        int[] rows = FONT[n];
+        for (int r = 0; r < 5; r++) {
+            for (int c = 0; c < 3; c++) {
+                if ((rows[r] >> (2 - c) & 1) == 0) continue;
+                float px = x + c * DIGIT_PX, py = y + r * DIGIT_PX;
+                addUv(out, s, up, PLATE + 0.004f, "minecraft:block/white_concrete", px, py, px + DIGIT_PX, py + DIGIT_PX, 0, 0, 1, 1, DIGIT_RED);
+            }
+        }
     }
 
     public static float[] pasteTint(int power) {
@@ -201,6 +247,7 @@ public final class Mesh {
                     for (Direction d : Dirs.plane(s)) {
                         if (f.hasArm(d)) add(out, s, d, TRAIL, NS + "paste_arm", 0, 0, 1, 1, t);
                     }
+                    if (strengthDots) strengthDots(out, s, fwd, f.power);
                 }
                 case Face.REPEATER -> {
                     Direction d = Dirs.D[f.facing];
@@ -233,6 +280,7 @@ public final class Mesh {
                                 sp, new float[] {0.4375f, 0.4f, 0.5625f, 0.6f});
                     }
                     if (p == Part.COUNTER) pips(out, s, d, f.count, f.setting + 1);
+                    if (p.analog()) digits(out, s, d, f.power);
                 }
             }
         }

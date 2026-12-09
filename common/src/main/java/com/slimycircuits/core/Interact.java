@@ -1,5 +1,11 @@
 package com.slimycircuits.core;
 
+import com.slimycircuits.mod.SlimyCircuits;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.level.block.SlabBlock;
+
 import java.util.Optional;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
@@ -131,36 +137,34 @@ public final class Interact {
 
     /** Place or extend paste. Returns the paste used (0 when nothing changed). */
     public static int placePaste(Level level, Player pl, BlockPos clicked, Direction face, Vec3 hit, int avail) {
-        Object[] t = target(level, clicked, face, hit);
-        if (t == null) return 0;
-        BlockPos pos = (BlockPos) t[0];
-        int s = (Integer) t[1];
-        Direction sup = Dirs.D[s];
-        CircuitBE existing = Circuits.at(level, pos);
-        if (existing != null && existing.cover != null) return 0;
-        Vec3 local = hit.subtract(pos.getX(), pos.getY(), pos.getZ());
-        if (!isCircuit(level, clicked)) local = centreFallback(local, sup);
-        int arms = armFor(sup, local, pl.isShiftKeyDown());
-        if (arms == -1) arms = allArms(sup);
-        Face cur = existing == null ? null : existing.face(s);
-        if (cur != null) {
-            if (!cur.isPaste()) return 0;
-            int add = arms & ~cur.arms;
-            int cost = Integer.bitCount(add);
-            if (arms == 0 || cost == 0 || cost > avail) return 0;
-            cur.arms |= add;
-            finish(level, pos, existing);
-            return cost;
+        Preview plan = preview(level, pl, clicked, face, hit, Face.PASTE, 0, avail);
+        if (plan == null || ensure(level, plan.pos) == null) return 0;
+        int paid = 0;
+        java.util.List<CircuitBE> changed = new java.util.ArrayList<>();
+        for (var entry : plan.pieces.entrySet()) {
+            CircuitBE be = Circuits.at(level, entry.getKey());
+            if (be == null || be.cover != null) continue;
+            for (int side = 0; side < 6; side++) {
+                Face addition = entry.getValue()[side];
+                if (addition == null) continue;
+                Face old = be.face(side);
+                if (old == null) {
+                    if (!entry.getKey().equals(plan.pos) || side != plan.mainSide) continue;
+                    be.faces[side] = addition;
+                    paid += addition.pasteAmount();
+                } else if (old.isPaste()) {
+                    int arms = addition.arms & ~old.arms;
+                    if (old.paidCentre()) old.aux = 1;
+                    old.arms |= arms;
+                    paid += Integer.bitCount(arms);
+                }
+            }
+            changed.add(be);
         }
-        int cost = Math.max(1, Integer.bitCount(arms));
-        if (cost > avail) return 0;
-        CircuitBE be = ensure(level, pos);
-        if (be == null) return 0;
-        Face f = Face.paste();
-        f.arms = arms;
-        be.faces[s] = f;
-        finish(level, pos, be);
-        return cost;
+        for (CircuitBE be : changed) be.sync();
+        Net.solveAround(level, plan.pos);
+        for (CircuitBE be : changed) level.updateNeighborsAt(be.getBlockPos(), Circuits.BLOCK);
+        return paid;
     }
 
     /** A hit on the neighbour block's face lies on the plane of the new support; shift it to the middle band. */
@@ -200,9 +204,30 @@ public final class Interact {
     public static final class Preview {
         public final BlockPos pos;
         public final Face[] faces = new Face[6];
+        private final java.util.Map<BlockPos, Face[]> pieces = new java.util.LinkedHashMap<>();
+        private int pasteCost;
+        private int mainSide;
+
+        public java.util.List<Mesh.Quad> quads() {
+            java.util.List<Mesh.Quad> all = new java.util.ArrayList<>();
+            for (var entry : pieces.entrySet()) {
+                java.util.List<Mesh.Quad> quads = Mesh.ghost(entry.getValue());
+                BlockPos offset = entry.getKey().subtract(pos);
+                for (Mesh.Quad quad : quads) {
+                    for (int i = 0; i < quad.p.length; i += 3) {
+                        quad.p[i] += offset.getX();
+                        quad.p[i + 1] += offset.getY();
+                        quad.p[i + 2] += offset.getZ();
+                    }
+                }
+                all.addAll(quads);
+            }
+            return all;
+        }
 
         Preview(BlockPos pos) {
             this.pos = pos;
+            pieces.put(pos, faces);
         }
     }
 
@@ -225,19 +250,24 @@ public final class Interact {
             if (!isCircuit(level, clicked)) local = centreFallback(local, sup);
             int arms = armFor(sup, local, pl.isShiftKeyDown());
             if (arms == -1) arms = allArms(sup);
-            Face f = Face.paste();
-            if (cur != null) {
-                if (!cur.isPaste()) return null;
-                int add = arms & ~cur.arms;
-                int cost = Integer.bitCount(add);
-                if (arms == 0 || cost == 0 || cost > avail) return null;
-                f.arms = add;
-            } else {
-                if (Math.max(1, Integer.bitCount(arms)) > avail) return null;
-                f.arms = arms;
+            if (cur != null && !cur.isPaste()) return null;
+            int added = cur == null ? arms : arms & ~cur.arms;
+            if (cur != null && added == 0) return null;
+            Face change = Face.paste();
+            change.arms = added;
+            out.mainSide = s;
+            out.faces[s] = change;
+            out.pasteCost = cur == null ? Math.max(1, Integer.bitCount(added)) : Integer.bitCount(added);
+            for (Direction edge : Dirs.plane(sup)) {
+                if (!change.hasArm(edge)) continue;
+                BlockPos across = pos.relative(edge);
+                join(level, out, across, sup, edge.getOpposite());
+                join(level, out, pos, edge, sup);
+                if (level.hasChunkAt(across) && !level.getBlockState(across).isCollisionShapeFullBlock(level, across)) {
+                    join(level, out, pos.relative(sup).relative(edge), edge.getOpposite(), sup.getOpposite());
+                }
             }
-            out.faces[s] = f;
-            return out;
+            return out.pasteCost <= avail ? out : null;
         }
         if (cur != null) return null;
         Direction front = Dirs.bestInPlane(sup, pl.getLookAngle());
@@ -251,8 +281,30 @@ public final class Interact {
         return out;
     }
 
+    private static void join(Level level, Preview plan, BlockPos pos, Direction support, Direction edge) {
+        CircuitBE be = Circuits.at(level, pos);
+        if (be == null || be.cover != null) return;
+        int s = support.ordinal();
+        Face existing = be.face(s);
+        if (existing == null || !existing.isPaste() || existing.hasArm(edge)) return;
+        Face[] faces = plan.pieces.computeIfAbsent(pos, ignored -> new Face[6]);
+        if (faces[s] == null) faces[s] = Face.paste();
+        if (!faces[s].hasArm(edge)) {
+            faces[s].arms |= 1 << edge.ordinal();
+            plan.pasteCost++;
+        }
+    }
+
+    private static final TagKey<Block> EXCLUDED_COVERS =
+            TagKey.create(Registries.BLOCK, SlimyCircuits.id("excluded_slab_covers"));
+
+    public static boolean acceptsCover(Block block) {
+        return block instanceof SlabBlock && !block.defaultBlockState().is(EXCLUDED_COVERS);
+    }
+
     /** Set or clear a slab cover on a space with exactly one face. */
     public static boolean setCover(Level level, BlockPos pos, String name) {
+        if (COVER_ITEM == null || !(COVER_ITEM.apply(name).getItem() instanceof BlockItem item) || !acceptsCover(item.getBlock())) return false;
         CircuitBE be = Circuits.at(level, pos);
         if (be == null || be.count() != 1 || be.cover != null) return false;
         be.cover = name;
@@ -304,10 +356,12 @@ public final class Interact {
             if (mask == -1) mask = f.arms;
             mask &= f.arms;
             if (mask != 0) {
+                boolean centre = f.paidCentre();
                 whole = false;
                 given = Face.paste();
                 given.arms = mask;
                 f.arms &= ~mask;
+                if (f.arms == 0 && !centre) whole = true;
             }
         }
         if (whole) be.faces[s] = null;
@@ -334,10 +388,25 @@ public final class Interact {
         } else if (f.kind == Face.COMPARATOR) {
             f.mode = 1 - f.mode;
             changed = true;
+        } else if (f.kind == Face.PART && pl.isShiftKeyDown() && (f.partType() == Part.SLOW_OOZE || f.partType() == Part.TRIPLE_OOZE)) {
+            // Sneak-use nudges the orbit instead of changing the pace.
+            f.setD(0, f.getD(0) + Living.OOZE_NUDGE);
+            be.setChanged();
+            return true;
         } else if (f.kind == Face.PART && f.partType().hasSetting()) {
-            f.setting = (f.setting + 1) % f.partType().settingCount();
+            int choices = CircuitTimings.of(level).settingCount(f.partType());
+            f.setting = (Math.floorMod(f.setting, choices) + 1) % choices;
             f.start = level.getGameTime();
             changed = true;
+            if (f.partType() == Part.LICHEN_TILE) {
+                // One rule per patch: the whole connected patch follows the tile that was clicked.
+                for (BlockPos q : Logic.lichenPatch(level, pos, s, CircuitTimings.of(level).lichenMaxTiles)) {
+                    CircuitBE other = Circuits.at(level, q);
+                    if (other == null || other == be) continue;
+                    other.face(s).setting = f.setting;
+                    other.sync();
+                }
+            }
         }
         if (changed) {
             f.pending = -1;
@@ -358,18 +427,20 @@ public final class Interact {
         CircuitBE be = Circuits.at(level, pos);
         if (be == null) return false;
         boolean any = false;
+        BlockPos dropPos = pos;
         for (int i = 0; i < 6; i++) {
             Face f = be.faces[i];
             if (f == null) continue;
             if (!sturdy(level, pos, Dirs.D[i])) {
                 be.faces[i] = null;
-                if (DROP != null) give(level, pos, DROP.apply(f));
+                dropPos = pos.relative(Dirs.D[i]);
+                if (DROP != null) RefundPile.drop(level, dropPos, DROP.apply(f));
                 any = true;
             }
         }
         if (!any) return false;
         if (be.count() == 0) {
-            if (be.cover != null && COVER_ITEM != null) give(level, pos, COVER_ITEM.apply(be.cover));
+            if (be.cover != null && COVER_ITEM != null) RefundPile.drop(level, dropPos, COVER_ITEM.apply(be.cover));
             be.cover = null;
             level.removeBlock(pos, false);
             Net.solveAround(level, pos);
@@ -384,10 +455,10 @@ public final class Interact {
     public static void dropAll(Level level, BlockPos pos, CircuitBE be) {
         for (int i = 0; i < 6; i++) {
             Face f = be.faces[i];
-            if (f != null && DROP != null) give(level, pos, DROP.apply(f));
+            if (f != null && DROP != null) RefundPile.drop(level, pos, DROP.apply(f));
             be.faces[i] = null;
         }
-        if (be.cover != null && COVER_ITEM != null) give(level, pos, COVER_ITEM.apply(be.cover));
+        if (be.cover != null && COVER_ITEM != null) RefundPile.drop(level, pos, COVER_ITEM.apply(be.cover));
         be.cover = null;
     }
 }

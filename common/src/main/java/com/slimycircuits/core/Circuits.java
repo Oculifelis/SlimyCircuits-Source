@@ -32,15 +32,17 @@ public final class Circuits {
         int best = 0;
         for (int i = 0; i < 6; i++) {
             Face f = be.face(i);
-            if (f == null || f.power <= best) continue;
+            if (f == null) continue;
+            boolean multi = f.kind == Face.PART && f.partType().multiOut();
+            if (!multi && f.power <= best) continue;
             Direction sup = Dirs.D[i];
             if (f.isPaste()) {
                 if (askerIsCircuit || SOLVING.contains(key(be.getBlockPos(), i))) continue;
                 boolean toSupport = sup == s;
                 boolean arm = !strongOnly && s.getAxis() != sup.getAxis() && (f.arms == 0 || f.hasArm(s));
                 if (toSupport || arm) best = f.power;
-            } else if (Logic.emitDir(f, sup) == s) {
-                best = f.power;
+            } else {
+                best = Math.max(best, Logic.levelToward(f, sup, s));
             }
         }
         return best;
