@@ -15,6 +15,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import com.slimycircuits.core.RefundPile;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -37,14 +40,26 @@ public final class SlimyCircuits {
 
     public static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, MOD_ID);
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, MOD_ID);
+    public static final DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, MOD_ID);
     public static final DeferredRegister<BlockEntityType<?>> BE_TYPES = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, MOD_ID);
     public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MOD_ID);
 
     public static final RegistryObject<CircuitBlock> CIRCUIT = BLOCKS.register("surface_circuit",
             () -> new CircuitBlock(BlockBehaviour.Properties.of().noCollission().noOcclusion().strength(0.5F).replaceable().noLootTable()));
 
+    public static final RegistryObject<EntityType<RefundEntity>> REFUND = ENTITY_TYPES.register("circuit_refund", () ->
+            EntityType.Builder.<RefundEntity>of(RefundEntity::new, MobCategory.MISC).sized(0.25F, 0.25F)
+                    .clientTrackingRange(6).updateInterval(3).build(MOD_ID + ":circuit_refund"));
+
     public static final RegistryObject<BlockEntityType<CircuitEntity>> CIRCUIT_BE = BE_TYPES.register("surface_circuit",
             () -> BlockEntityType.Builder.of(CircuitEntity::new, CIRCUIT.get()).build(null));
+
+    public static final RegistryObject<HoldSwitchBlock> HOLD_SWITCH = BLOCKS.register("hold_switch",
+            () -> new HoldSwitchBlock(BlockBehaviour.Properties.of().strength(0.5F).isRedstoneConductor((st, lv, ps) -> false)));
+    public static final RegistryObject<BlockEntityType<HoldSwitchEntity>> HOLD_SWITCH_BE = BE_TYPES.register("hold_switch",
+            () -> BlockEntityType.Builder.of(HoldSwitchEntity::new, HOLD_SWITCH.get()).build(null));
+    public static final RegistryObject<net.minecraft.world.item.BlockItem> HOLD_SWITCH_ITEM = ITEMS.register("hold_switch",
+            () -> new net.minecraft.world.item.BlockItem(HOLD_SWITCH.get(), new Item.Properties()));
 
     public static final RegistryObject<CircuitItem> PASTE = ITEMS.register("redstone_paste", () -> new CircuitItem(CircuitItem.PASTE, 0, new Item.Properties()));
     public static final RegistryObject<CircuitItem> REPEATER = ITEMS.register("sticky_repeater", () -> new CircuitItem(CircuitItem.REPEATER, 0, new Item.Properties()));
@@ -65,6 +80,7 @@ public final class SlimyCircuits {
                 out.accept(REPEATER.get());
                 out.accept(COMPARATOR.get());
                 for (RegistryObject<CircuitItem> p : PARTS) out.accept(p.get());
+                out.accept(HOLD_SWITCH_ITEM.get());
             }).build());
 
     public SlimyCircuits() {
@@ -72,7 +88,10 @@ public final class SlimyCircuits {
         BLOCKS.register(bus);
         ITEMS.register(bus);
         BE_TYPES.register(bus);
+        ENTITY_TYPES.register(bus);
         TABS.register(bus);
+        RefundPile.create = world -> new RefundEntity(REFUND.get(), world);
+        RefundPile.blockDrops = world -> world.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOBLOCKDROPS);
         Interact.DROP = SlimyCircuits::dropFor;
         Interact.COVER_ITEM = name -> {
             Block b = BuiltInRegistries.BLOCK.get(new ResourceLocation(name));
@@ -85,7 +104,7 @@ public final class SlimyCircuits {
 
     public static ItemStack dropFor(Face f) {
         return switch (f.kind) {
-            case Face.PASTE -> new ItemStack(PASTE.get(), Math.max(1, Integer.bitCount(f.arms)));
+            case Face.PASTE -> new ItemStack(PASTE.get(), f.pasteAmount());
             case Face.REPEATER -> new ItemStack(REPEATER.get());
             case Face.COMPARATOR -> new ItemStack(COMPARATOR.get());
             default -> new ItemStack(PARTS.get(f.part).get());
@@ -97,6 +116,11 @@ public final class SlimyCircuits {
     }
 
     public static final class Events {
+        @SubscribeEvent
+        public void reloadRules(net.minecraftforge.event.AddReloadListenerEvent event) {
+            event.addListener(com.slimycircuits.core.CircuitTimings.RELOAD);
+        }
+
         @SubscribeEvent
         public void leftClick(PlayerInteractEvent.LeftClickBlock event) {
             var level = event.getLevel();

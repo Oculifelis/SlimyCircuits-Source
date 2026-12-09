@@ -1,0 +1,62 @@
+def forge = minecraft_version == '1.20.1'
+def loader = forge ? 'forge' : 'neoforge'
+def api = minecraft_version.startsWith('26.') ? '26.x' : loader
+def checks = file('common/src/gameTest')
+def testDir = layout.buildDirectory.dir('qol-gametest')
+
+sourceSets {
+    qolTest {
+        java.srcDirs = [new File(checks, 'java'), new File(checks, api + '/java')]
+        resources.srcDir new File(checks, loader + '/resources')
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+}
+
+tasks.named('processQolTestResources') {
+    from(new File(checks, 'structure')) {
+        into 'data/slimycircuits/' + (forge ? 'structures' : 'structure')
+    }
+}
+
+if (forge) {
+    configure(minecraft.runs.maybeCreate('gameTestServer')) {
+        workingDirectory testDir.get().asFile
+        property 'forge.enabledGameTestNamespaces', 'slimycircuits'
+        property 'java.awt.headless', 'true'
+        mods { slimycircuits_checks { source sourceSets.qolTest } }
+    }
+    // 1.20.1 looks up the test room by path only, in the run folder's gameteststructures
+    tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+        doFirst {
+            def room = new File(testDir.get().asFile, 'gameteststructures/qol_room.snbt')
+            room.parentFile.mkdirs()
+            room.text = '{DataVersion:3465,size:[7,5,7],palette:[{Name:"minecraft:air"}],blocks:[],entities:[]}'
+        }
+    }
+} else {
+    def deps = [
+            '1.21.1': ['9771240', '9.5.1+1.21.1'],
+            '26.1.2': ['9771241', '15.0.0+26.1.2'],
+            '26.2'  : ['9771234', '16.0.0+26.2'],
+            '26.3'  : ['9771236', '17.0.0+26.3']
+    ][minecraft_version]
+    repositories {
+        maven { url = 'https://cursemaven.com'; content { includeGroup 'curse.maven' } }
+        maven { url = 'https://maven.theillusivec4.top'; content { includeGroup 'top.theillusivec4.curios' } }
+    }
+    dependencies {
+        runtimeOnly "curse.maven:fundamentum-1765941:${deps[0]}"
+        runtimeOnly "top.theillusivec4.curios:curios-neoforge:${deps[1]}"
+    }
+    neoForge.addModdingDependenciesTo(sourceSets.qolTest)
+    neoForge.mods { slimycircuits_checks { sourceSet(sourceSets.qolTest) } }
+    neoForge.runs.create('gameTestServer') {
+        type = 'gameTestServer'
+        gameDirectory = testDir.get().asFile
+        loadedMods = [neoForge.mods.slimycircuits, neoForge.mods.slimycircuits_checks]
+        systemProperty 'neoforge.enabledGameTestNamespaces', 'slimycircuits'
+        systemProperty 'java.awt.headless', 'true'
+    }
+}
+tasks.matching { it.name == 'runGameTestServer' }.configureEach { dependsOn 'qolTestClasses' }

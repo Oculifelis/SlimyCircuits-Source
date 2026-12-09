@@ -1,0 +1,51 @@
+{
+  "clock_half_ticks": [
+    10,
+    20,
+    30,
+    40
+  ],
+  "advanced_period_ticks": [
+    20,
+    40,
+    60,
+    80
+  ],
+  "slow_repeater_ticks": [
+    20,
+    40,
+    60,
+    80
+  ],
+  "timer_seconds": [
+    1,
+    2,
+    5,
+    10,
+    20,
+    30,
+    60
+  ],
+  "ooze_loop_seconds": [
+    20,
+    180,
+    1200,
+    2
+  ],
+  "ooze_light_loop_seconds": 20,
+  "fade_seconds": [
+    1,
+    4,
+    12
+  ],
+  "spark_threshold": 60,
+  "spark_leak_percent": 5,
+  "spark_pulse_ticks": 4,
+  "spark_rest_ticks": 10,
+  "axon_delay_ticks": 2,
+  "axon_threshold": 8,
+  "vein_start_percent": 30,
+  "vein_grow_seconds": 30,
+  "vein_shrink_seconds": 30,
+  "lichen_max_tiles": 1024
+}

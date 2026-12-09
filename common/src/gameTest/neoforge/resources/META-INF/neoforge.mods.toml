@@ -1,0 +1,7 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+[[mods]]
+modId="slimycircuits_checks"
+version="1"
+displayName="Slimy Circuits checks"

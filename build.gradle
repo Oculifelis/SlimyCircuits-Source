@@ -17,6 +17,7 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 sourceSets {
     main {
         java.srcDir 'common/src/main/java'
+        java.srcDir 'common/src/classic/java'
         resources.srcDir 'common/src/main/resources'
     }
     test {
@@ -45,23 +46,20 @@ minecraft {
 }
 
 repositories {
+    maven { url = 'https://api.modrinth.com/maven'; content { includeGroup 'maven.modrinth' } }
+    maven { url = 'https://maven2.bai.lol'; content { includeGroup 'mcp.mobius.waila' } }
     mavenCentral()
     maven { url = 'https://maven.blamejared.com' }
     maven { name = 'Curios'; url = 'https://maven.theillusivec4.top/'; content { includeGroup 'top.theillusivec4.curios' } }
-    // Fundamentum jars for dev runs, from ../devrepo (local only)
-    ivy {
-        name = 'Fundamentum (local jars)'
-        url = rootProject.file('../devrepo').toURI()
-        patternLayout { artifact '[module]-[revision].[ext]' }
-        metadataSources { artifact() }
-        content { includeGroup 'com.fundamentum' }
-    }
+    maven { url = 'https://cursemaven.com'; content { includeGroup 'curse.maven' } }
 }
 
 dependencies {
+    compileOnly fg.deobf('maven.modrinth:jade:xJQHCmWJ')
+    compileOnly 'mcp.mobius.waila:wthit-api:mojmap-8.21.2'
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
     // Fundamentum is required, so dev runs load it (and its Curios dependency)
-    runtimeOnly fg.deobf("com.fundamentum:fundamentum-forge:1.38.0+1.20.1")
+    runtimeOnly fg.deobf("curse.maven:fundamentum-1765941:9771238")
     runtimeOnly fg.deobf("top.theillusivec4.curios:curios-forge:5.14.1+1.20.1")
     testImplementation platform('org.junit:junit-bom:5.13.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
@@ -103,9 +101,11 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
-// Release jar name, the same format for every mod and MC version: <modid>-<mc>-<version>.jar
-afterEvaluate {
-    def releaseVersion = project.version.toString().replaceFirst(/\+(?:mc)?\d+(?:\.\d+)*/, '').replaceFirst(/-(?:neoforge|forge|fabric)$/, '')
-    def releaseJar = ['remapJar', 'reobfJar', 'jar'].collect { tasks.findByName(it) }.find { it instanceof AbstractArchiveTask }
-    if (releaseJar != null) releaseJar.archiveFileName.set("${project.mod_id}-${project.minecraft_version}-${releaseVersion}.jar")
+if (providers.gradleProperty('circuitQolTests').isPresent()) {
+    apply from: 'common/qol-tests.gradle'
+}
+if (project.hasProperty('circuitRuleTest')) apply from: 'common/rule-tests.gradle'
+
+tasks.named("jar") {
+    archiveFileName = "slimycircuits-${minecraft_version}-${mod_version}.jar"
 }
