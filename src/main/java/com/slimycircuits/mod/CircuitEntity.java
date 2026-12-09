@@ -22,6 +22,7 @@ public class CircuitEntity extends CircuitBE {
     protected void saveAdditional(ValueOutput out) {
         super.saveAdditional(out);
         out.putIntArray("faces", packFaces());
+        out.putIntArray("face_extra", packExtra());
         if (cover != null) out.putString("cover", cover);
     }
 
@@ -29,6 +30,7 @@ public class CircuitEntity extends CircuitBE {
     protected void loadAdditional(ValueInput in) {
         super.loadAdditional(in);
         in.getIntArray("faces").ifPresent(this::unpackFaces);
+        in.getIntArray("face_extra").ifPresent(this::unpackExtra);
         cover = in.getString("cover").orElse(null);
     }
 

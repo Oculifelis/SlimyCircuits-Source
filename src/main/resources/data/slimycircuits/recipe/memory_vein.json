@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "minecraft:stone",
+    "minecraft:slime_ball",
+    "minecraft:copper_ingot",
+    "slimycircuits:redstone_paste"
+  ],
+  "result": {
+    "id": "slimycircuits:memory_vein",
+    "count": 1
+  }
+}

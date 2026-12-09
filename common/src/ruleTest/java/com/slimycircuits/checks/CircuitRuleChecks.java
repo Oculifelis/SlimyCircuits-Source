@@ -1,0 +1,70 @@
+package com.slimycircuits.checks;
+
+import com.slimycircuits.core.CircuitBE;
+import com.slimycircuits.core.CircuitTimings;
+import com.slimycircuits.core.Circuits;
+import com.slimycircuits.core.Face;
+import com.slimycircuits.core.Interact;
+import com.slimycircuits.core.Logic;
+import com.slimycircuits.core.Part;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Blocks;
+
+public final class CircuitRuleChecks {
+    private CircuitRuleChecks() {}
+
+    public static void run(MinecraftServer server) {
+        String mode = System.getProperty("slimycircuits.ruleTest");
+        boolean override = "override".equals(mode);
+        try {
+            ServerLevel level = server.overworld();
+            BlockPos pos = new BlockPos(8, 200, 8);
+            level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2);
+            for (Direction side : Direction.values()) level.setBlock(pos.relative(side), Blocks.AIR.defaultBlockState(), 2);
+            level.setBlock(pos.below(), Blocks.STONE.defaultBlockState(), 2);
+            level.setBlock(pos, Circuits.BLOCK.defaultBlockState(), 2);
+            CircuitBE be = Circuits.at(level, pos);
+            if (be == null) throw new AssertionError("Missing circuit block entity");
+            long now = level.getGameTime();
+            Face clock = tick(level, pos, be, Part.CLOCK, 0, 4);
+            require((clock.power == 15) == !override, "clock half period");
+            require(CircuitTimings.of(level).settingCount(Part.CLOCK) == (override ? 5 : 4), "selectable clock positions");
+            require((tick(level, pos, be, Part.ACLOCK, 0, 5).power == 15) == override, "advanced clock period");
+            level.setBlock(pos.south(), Blocks.REDSTONE_BLOCK.defaultBlockState(), 2);
+            Face slow = tick(level, pos, be, Part.SLOW, 0, 0);
+            require(slow.pending == 15 && slow.due == now + (override ? 7 : 20), "slow repeater output deadline");
+            level.setBlock(pos.south(), Blocks.AIR.defaultBlockState(), 2);
+            require((tick(level, pos, be, Part.TIMER, 0, 20).power == 15) == !override, "timer period");
+            require(Interact.setCover(level, pos, "minecraft:stone_slab") == !override, "stone cover placement");
+            be.cover = null;
+            require(Interact.setCover(level, pos, "minecraft:oak_slab"), "oak cover placement");
+            Files.writeString(Path.of("circuit-rules.passed"), mode);
+        } catch (IOException ex) {
+            throw new IllegalStateException(ex);
+        } finally {
+            server.halt(false);
+        }
+    }
+
+    private static Face tick(ServerLevel level, BlockPos pos, CircuitBE be, Part part, int setting, int elapsed) {
+        Face face = new Face();
+        face.kind = Face.PART;
+        face.part = part.ordinal();
+        face.facing = Direction.NORTH.ordinal();
+        face.setting = setting;
+        face.start = level.getGameTime() - elapsed;
+        be.faces[Direction.DOWN.ordinal()] = face;
+        Logic.tick(level, pos, be);
+        return face;
+    }
+
+    private static void require(boolean passed, String label) {
+        if (!passed) throw new AssertionError(label);
+    }
+}

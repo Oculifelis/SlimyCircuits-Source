@@ -53,6 +53,16 @@ public abstract class CircuitBE extends BlockEntity {
         }
     }
 
+    /** Per-side outputs and living part state, saved beside the face records under their own tag. */
+    public int[] packExtra() {
+        return Face.packExtra(faces);
+    }
+
+    /** Call after {@link #unpackFaces}; worlds saved before the side array existed simply have no tag. */
+    public void unpackExtra(int[] a) {
+        Face.unpackExtra(faces, a);
+    }
+
     /** Save, resend to clients and redraw. */
     public void sync() {
         setChanged();

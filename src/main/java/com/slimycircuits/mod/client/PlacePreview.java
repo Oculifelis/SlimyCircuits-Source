@@ -40,7 +40,7 @@ public final class PlacePreview {
         int avail = mc.player.isCreative() ? 64 : stack.getCount();
         Interact.Preview p = Interact.preview(mc.level, mc.player, hit.getBlockPos(), hit.getDirection(), hit.getLocation(), item.kind(), item.part(), avail);
         if (p == null) return;
-        List<Mesh.Quad> quads = Mesh.ghost(p.faces);
+        List<Mesh.Quad> quads = p.quads();
         Vec3 cam = e.getLevelRenderState().cameraRenderState.pos;
         PoseStack pose = e.getPoseStack();
         pose.pushPose();

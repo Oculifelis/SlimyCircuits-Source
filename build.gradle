@@ -16,6 +16,7 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 sourceSets {
     main {
         java.srcDir 'common/src/main/java'
+        java.srcDir 'common/src/26.x/java'
         resources.srcDir 'common/src/main/resources'
     }
     test {
@@ -24,10 +25,14 @@ sourceSets {
 }
 
 repositories {
+    maven { url = 'https://api.modrinth.com/maven'; content { includeGroup 'maven.modrinth' } }
+    maven { url = 'https://maven2.bai.lol'; content { includeGroup 'mcp.mobius.waila' } }
     mavenCentral()
 }
 
 dependencies {
+    compileOnly 'maven.modrinth:jade:Pr1h4azo'
+    compileOnly 'mcp.mobius.waila:wthit-api:mojmap-19.0.1'
     testImplementation platform('org.junit:junit-bom:5.13.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -84,9 +89,11 @@ tasks.named('jar', Jar) {
     from(rootProject.file('..')) { include 'LICENSE', 'CREDITS.md' }
 }
 
-// Release jar name, the same format for every mod and MC version: <modid>-<mc>-<version>.jar
-afterEvaluate {
-    def releaseVersion = project.version.toString().replaceFirst(/\+(?:mc)?\d+(?:\.\d+)*/, '').replaceFirst(/-(?:neoforge|forge|fabric)$/, '')
-    def releaseJar = ['remapJar', 'reobfJar', 'jar'].collect { tasks.findByName(it) }.find { it instanceof AbstractArchiveTask }
-    if (releaseJar != null) releaseJar.archiveFileName.set("${project.mod_id}-${project.minecraft_version}-${releaseVersion}.jar")
+if (providers.gradleProperty('circuitQolTests').isPresent()) {
+    apply from: 'common/qol-tests.gradle'
+}
+if (project.hasProperty('circuitRuleTest')) apply from: 'common/rule-tests.gradle'
+
+tasks.named("jar") {
+    archiveFileName = "slimycircuits-${minecraft_version}-${mod_version}.jar"
 }
