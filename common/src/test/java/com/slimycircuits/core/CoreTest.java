@@ -58,7 +58,7 @@ class CoreTest {
 
     @Test
     void partsAreConsistent() {
-        assertEquals(33, Part.ALL.length);
+        assertEquals(51, Part.ALL.length);
         assertEquals(7, Part.TIMER.settingCount());
         assertEquals(15, Part.COUNTER.settingCount());
         for (Part p : Part.ALL) {

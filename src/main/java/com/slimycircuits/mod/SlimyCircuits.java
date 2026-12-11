@@ -61,6 +61,20 @@ public final class SlimyCircuits {
     public static final RegistryObject<net.minecraft.world.item.BlockItem> HOLD_SWITCH_ITEM = ITEMS.register("hold_switch",
             () -> new net.minecraft.world.item.BlockItem(HOLD_SWITCH.get(), new Item.Properties()));
 
+    public static final RegistryObject<MixBlock> MIX_BLOCK = BLOCKS.register("mix_block",
+            () -> new MixBlock(BlockBehaviour.Properties.of().strength(0.5F).isRedstoneConductor((st, lv, ps) -> false)));
+    public static final RegistryObject<BlockEntityType<MixBlockEntity>> MIX_BLOCK_BE = BE_TYPES.register("mix_block",
+            () -> BlockEntityType.Builder.of(MixBlockEntity::new, MIX_BLOCK.get()).build(null));
+    public static final RegistryObject<net.minecraft.world.item.BlockItem> MIX_BLOCK_ITEM = ITEMS.register("mix_block",
+            () -> new net.minecraft.world.item.BlockItem(MIX_BLOCK.get(), new Item.Properties()));
+
+    public static final RegistryObject<GaltonBlock> GALTON = BLOCKS.register("galton_gel",
+            () -> new GaltonBlock(BlockBehaviour.Properties.of().strength(0.5F).isRedstoneConductor((st, lv, ps) -> false)));
+    public static final RegistryObject<BlockEntityType<GaltonBlockEntity>> GALTON_BE = BE_TYPES.register("galton_gel",
+            () -> BlockEntityType.Builder.of(GaltonBlockEntity::new, GALTON.get()).build(null));
+    public static final RegistryObject<net.minecraft.world.item.BlockItem> GALTON_ITEM = ITEMS.register("galton_gel",
+            () -> new net.minecraft.world.item.BlockItem(GALTON.get(), new Item.Properties()));
+
     public static final RegistryObject<CircuitItem> PASTE = ITEMS.register("redstone_paste", () -> new CircuitItem(CircuitItem.PASTE, 0, new Item.Properties()));
     public static final RegistryObject<CircuitItem> REPEATER = ITEMS.register("sticky_repeater", () -> new CircuitItem(CircuitItem.REPEATER, 0, new Item.Properties()));
     public static final RegistryObject<CircuitItem> COMPARATOR = ITEMS.register("sticky_comparator", () -> new CircuitItem(CircuitItem.COMPARATOR, 0, new Item.Properties()));
@@ -81,6 +95,8 @@ public final class SlimyCircuits {
                 out.accept(COMPARATOR.get());
                 for (RegistryObject<CircuitItem> p : PARTS) out.accept(p.get());
                 out.accept(HOLD_SWITCH_ITEM.get());
+                out.accept(MIX_BLOCK_ITEM.get());
+                out.accept(GALTON_ITEM.get());
             }).build());
 
     public SlimyCircuits() {

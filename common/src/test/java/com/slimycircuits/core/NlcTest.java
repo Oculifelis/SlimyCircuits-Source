@@ -209,4 +209,164 @@ class NlcTest {
         assertEquals(1, timer.outs);
         assertEquals(0, faces[UP].outs);
     }
+
+    @Test
+    void beatMixerXorsDivisions() {
+        int[] w = {1, 2, 4, 8};
+        assertEquals(0, Living.beatMix(5, 5, w));
+        assertEquals(15, Living.beatMix(0, 15, w));
+        assertEquals(6, Living.beatMix(1, 7, w));
+        assertEquals(15, Living.beatMix(0, 15, new int[] {8, 8, 8, 8}));
+    }
+
+    @Test
+    void beatFollowerLocksOntoSteadyBeat() {
+        double phase = 0, period = 20;
+        for (int beat = 0; beat < 30; beat++) {
+            double[] r = Living.follow(phase, period, 40, 35, 50, 400);
+            phase = r[0];
+            period = r[1];
+        }
+        assertEquals(40, period, 0.5);
+        double[] r = Living.follow(5, 40, 1000, 35, 50, 400);
+        assertEquals(40, r[1], 1e-9, "a gap longer than the limit leaves the period alone");
+        assertEquals(1, Living.followerBits(0, 40, false) & 1);
+        assertEquals(0, Living.followerBits(25, 40, false) & 1);
+    }
+
+    @Test
+    void boingRingsAroundTheMiddleAndDies() {
+        double amp = 1, phase = 0;
+        int[] seen = new int[8];
+        for (int t = 0; t < 8; t++) {
+            seen[t] = Living.boingLevel(amp, phase);
+            amp *= 0.8;
+            phase += 180;
+        }
+        assertEquals(15, seen[0]);
+        assertTrue(seen[1] < 4 && seen[2] > 10 && seen[3] < seen[5] && seen[4] > seen[6], java.util.Arrays.toString(seen));
+        assertEquals(0, Living.boingLevel(0.01, 0));
+        assertEquals(0.5f, Living.boingPitch(0, 50, 200), 1e-6);
+        assertEquals(2.0f, Living.boingPitch(15, 50, 200), 1e-6);
+    }
+
+    @Test
+    void switchableGateBandsAndOps() {
+        assertEquals(0, Living.gateBand(0, 8));
+        assertEquals(7, Living.gateBand(15, 8));
+        assertEquals(1, Living.gateBand(2, 8));
+        assertTrue(Living.gateOp(0, 3, 9) && !Living.gateOp(0, 0, 9));
+        assertTrue(Living.gateOp(5, 0, 0) && !Living.gateOp(2, 4, 4));
+        assertTrue(Living.gateOp(6, 9, 3) && !Living.gateOp(6, 3, 9));
+        assertTrue(Living.gateOp(7, 6, 6) && !Living.gateOp(7, 6, 7));
+        assertEquals(6, Living.gateOpIndex("a_greater"));
+        assertEquals(-1, Living.gateOpIndex("maybe"));
+    }
+
+    @Test
+    void mixMatrixWeighsAndSaves() {
+        MixMatrix m = new MixMatrix();
+        assertEquals(0b111, m.update(new int[] {15, 8, 3}));
+        assertArrayEquals(new int[] {15, 8, 3}, m.out);
+        m.set(1, 0, 50);
+        m.set(2, 2, -100);
+        m.update(new int[] {10, 8, 3});
+        assertEquals(10, m.level(0));
+        assertEquals(13, m.level(1));
+        assertEquals(0, m.level(2));
+        MixMatrix copy = new MixMatrix();
+        copy.load(m.save());
+        assertArrayEquals(m.weight, copy.weight);
+        assertArrayEquals(m.out, copy.out);
+    }
+
+    @Test
+    void wavePartsHaveSettingsWhereExpected() {
+        assertTrue(Part.BOING_GEL.hasSetting() && Part.BOING_GEL.analog());
+        assertTrue(Part.BEAT_FOLLOWER.multiOut() && !Part.BEAT_FOLLOWER.analog());
+        assertTrue(Part.BEAT_MIXER.analog() && !Part.SWITCHABLE_GATE.analog());
+    }
+
+    @Test
+    void hostPartsPickTexturesByMode() {
+        assertEquals("encoder", Part.ENCODER.art(0));
+        assertEquals("encoder_clocked", Part.ENCODER.art(1));
+        assertEquals("encoder_glide", Part.ENCODER.art(2));
+        assertEquals("analog_math_cut", Part.ANALOG_MATH.art(2));
+        assertEquals("echo_blob_distort", Part.ECHO_BLOB.art(2));
+        assertEquals("split_gel_invert", Part.SPLIT_GEL.art(1));
+        assertEquals("light_sensor_vactrol", Part.LIGHT_SENSOR.art(1));
+        assertEquals("and", Part.AND.art(0));
+        assertTrue(Part.SPLIT_GEL.multiOut());
+        for (Part p : new Part[] {Part.ENCODER, Part.ANALOG_MATH, Part.ECHO_BLOB, Part.SPLIT_GEL, Part.LIGHT_SENSOR}) {
+            assertTrue(p.analog() && p.hasSetting());
+        }
+    }
+
+    @Test
+    void encoderAddsBitsAndGlides() {
+        assertEquals(0, Living.encode(0, 0, 0));
+        assertEquals(1, Living.encode(15, 0, 0));
+        assertEquals(2, Living.encode(0, 3, 0));
+        assertEquals(4, Living.encode(0, 0, 1));
+        assertEquals(7, Living.encode(1, 1, 1));
+        assertEquals(1, Living.glide(0, 7));
+        assertEquals(6, Living.glide(7, 0));
+        assertEquals(5, Living.glide(5, 5));
+    }
+
+    @Test
+    void analogMathModes() {
+        assertEquals(12, Living.analogMath(0, 0, 9, 3, 8));
+        assertEquals(15, Living.analogMath(0, 0, 9, 9, 8));
+        assertEquals(6, Living.analogMath(0, 1, 9, 3, 8));
+        assertEquals(0, Living.analogMath(0, 1, 3, 9, 8));
+        assertEquals(15, Living.analogMath(0, 2, 15, 15, 8));
+        assertEquals(8, Living.analogMath(0, 2, 15, 8, 8));
+        assertEquals(9, Living.analogMath(0, 3, 9, 3, 8));
+        assertEquals(3, Living.analogMath(0, 4, 9, 3, 8));
+        assertEquals(6, Living.analogMath(1, 0, 9, 0, 8));
+        assertEquals(15, Living.analogMath(1, 0, 0, 0, 8));
+        assertEquals(9, Living.analogMath(2, 0, 9, 7, 8));
+        assertEquals(0, Living.analogMath(2, 0, 9, 8, 8));
+    }
+
+    @Test
+    void echoBufferDelaysAndRings() {
+        int[] buf = new int[8];
+        Living.echoPut(buf, 5, 11);
+        Living.echoPut(buf, 63, 15);
+        Living.echoPut(buf, 64, 3);
+        assertEquals(11, Living.echoGet(buf, 5));
+        assertEquals(15, Living.echoGet(buf, -1));
+        assertEquals(3, Living.echoGet(buf, 0));
+        assertEquals(10, Living.echoDelay(10, 2, 0));
+        assertEquals(40, Living.echoDelay(10, 2, 15));
+        assertEquals(63, Living.echoDelay(60, 5, 15));
+        assertEquals(1, Living.echoDelay(0, 0, 0));
+        // Plain echo stores only the input.
+        assertEquals(0, Living.echoWrite(0, 0, 15, 60, 150, 12));
+        // Feedback fades: 15, 9, 5, 3, 1, 0.
+        int v = 15;
+        int[] fade = {9, 5, 3, 1, 0};
+        for (int want : fade) assertEquals(want, v = Living.echoWrite(1, 0, v, 60, 150, 12));
+        // Distort boosts and folds back above the clip, so it keeps going.
+        assertEquals(12, Living.echoWrite(2, 0, 8, 60, 150, 12));
+        assertEquals(6, Living.echoWrite(2, 0, 12, 60, 150, 12));
+        assertEquals(15, Living.echoWrite(2, 15, 2, 60, 150, 12));
+    }
+
+    @Test
+    void splitAndVactrol() {
+        assertEquals(8, Living.split(15, 50, false));
+        assertEquals(5, Living.split(10, 50, false));
+        assertEquals(0, Living.split(0, 50, false));
+        assertEquals(8, Living.split(0, 50, true));
+        assertEquals(0, Living.split(15, 50, true));
+        assertEquals(15, Living.split(15, 100, false));
+        assertEquals(0.5, Living.vactrol(0, 15, 2, 20), 1e-9);
+        assertEquals(14.95, Living.vactrol(15, 0, 2, 20), 1e-9);
+        assertEquals(4, Living.vactrol(3.9, 4, 1, 20), 1e-9);
+        assertEquals(7, Living.vactrol(7, 7, 2, 20), 1e-9);
+    }
 }

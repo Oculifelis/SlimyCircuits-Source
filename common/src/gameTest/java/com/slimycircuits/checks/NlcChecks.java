@@ -1,36 +1,68 @@
 package com.slimycircuits.checks;
 
 import com.slimycircuits.core.CircuitBE;
+import com.slimycircuits.core.CircuitTimings;
 import com.slimycircuits.core.Circuits;
 import com.slimycircuits.core.Dirs;
 import com.slimycircuits.core.Face;
+import com.slimycircuits.core.Living;
+import com.slimycircuits.core.Logic;
 import com.slimycircuits.core.Part;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.IntSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ComposterBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 
-/** In-world checks of the living parts, using only the shared core so every version can run them. */
+/** In-world checks of every part, using only the shared core so every version can run them. */
 public final class NlcChecks {
     private NlcChecks() {}
 
-    static Face part(GameTestHelper h, BlockPos pos, Part p, Direction facing) {
+    /** Every check builds on the floor facing north: inputs at the left (west), right (east) and back (south). */
+    static final Direction FRONT = Direction.NORTH, BACK = FRONT.getOpposite();
+    static final Direction LEFT = Dirs.side(Direction.DOWN, FRONT, 1), RIGHT = Dirs.side(Direction.DOWN, FRONT, -1);
+
+    /** A circuit on a stone support at pos with one floor face of the given kind. */
+    static Face face(GameTestHelper h, BlockPos pos, int kind, int part, Direction facing, int arms) {
         var level = h.getLevel();
         level.setBlock(pos.below(), Blocks.STONE.defaultBlockState(), 3);
         level.setBlock(pos, Circuits.BLOCK.defaultBlockState(), 3);
         CircuitBE be = Circuits.at(level, pos);
         Face f = new Face();
-        f.kind = Face.PART;
-        f.part = p.ordinal();
+        f.kind = kind;
+        f.part = part;
         f.facing = facing.ordinal();
+        f.arms = arms;
         be.faces[Direction.DOWN.ordinal()] = f;
         be.sync();
         return f;
     }
 
+    static Face part(GameTestHelper h, BlockPos pos, Part p, Direction facing) {
+        return face(h, pos, Face.PART, p.ordinal(), facing, 0);
+    }
+
     /** Level the circuit at pos sends toward its neighbour on side {@code toward}. */
     static int sent(GameTestHelper h, BlockPos pos, Direction toward) {
         return h.getLevel().getSignal(pos, toward.getOpposite());
+    }
+
+    /** The pack-editable defaults line up with the parts (needs the game classes, so it is not a unit test). */
+    public static void settingDefaults(GameTestHelper h) {
+        var t = com.slimycircuits.core.CircuitTimings.defaults();
+        h.assertTrue(t.settingCount(Part.BOING_GEL) == 4, "Boing Gel has 4 settings");
+        h.assertTrue(t.gateOps.length == 8, "Switchable Gate has 8 operations");
+        h.assertTrue(t.nextMixWeight(0) == 25 && t.nextMixWeight(-100) == 0 && t.nextMixWeight(33) == 0, "mix weights");
+        h.assertTrue(t.analogMathOp == 0, "Analog Math defaults to add");
+        for (Part p : new Part[] {Part.ENCODER, Part.ANALOG_MATH, Part.ECHO_BLOB, Part.SPLIT_GEL, Part.LIGHT_SENSOR}) {
+            h.assertTrue(p.modes().length == t.settingCount(p), p + " mode count matches its setting count");
+        }
+        h.succeed();
     }
 
     public static void gapGel(GameTestHelper h) {
@@ -96,6 +128,1287 @@ public final class NlcChecks {
                 h.assertTrue(sent(h, row[0], Direction.DOWN) == 15 && sent(h, row[1], Direction.DOWN) == 0, "live tiles power their support");
                 h.succeed();
             });
+        });
+    }
+
+    // ---- helpers for the part checks ----
+
+    static BlockPos centre(GameTestHelper h) {
+        return h.absolutePos(new BlockPos(3, 2, 3));
+    }
+
+    /** A redstone block at {@code at}, or air. */
+    static void power(GameTestHelper h, BlockPos at, boolean on) {
+        h.getLevel().setBlock(at, (on ? Blocks.REDSTONE_BLOCK : Blocks.AIR).defaultBlockState(), 3);
+    }
+
+    static void composter(GameTestHelper h, BlockPos at, int level) {
+        h.getLevel().setBlock(at, Blocks.COMPOSTER.defaultBlockState().setValue(ComposterBlock.LEVEL, level), 3);
+    }
+
+    static int bit(Direction d) {
+        return 1 << d.ordinal();
+    }
+
+    /** Runs each step {@code gap} ticks after the one before, then passes. */
+    static void steps(GameTestHelper h, int gap, Runnable... steps) {
+        for (int i = 0; i < steps.length; i++) h.runAfterDelay(gap * (i + 1), steps[i]);
+        h.runAfterDelay(gap * steps.length + 1, h::succeed);
+    }
+
+    /** Records {@code read} once a tick from {@code from} to {@code to}; index by tick. */
+    static int[] trace(GameTestHelper h, int from, int to, IntSupplier read) {
+        int[] r = new int[to + 1];
+        for (int t = from; t <= to; t++) {
+            int k = t;
+            h.runAfterDelay(k, () -> r[k] = read.getAsInt());
+        }
+        return r;
+    }
+
+    /** Ticks in (from, to] where the trace goes from off to on. */
+    static List<Integer> rises(int[] r, int from, int to) {
+        List<Integer> out = new ArrayList<>();
+        for (int t = from + 1; t <= to; t++) if (r[t] > 0 && r[t - 1] == 0) out.add(t);
+        return out;
+    }
+
+    /** Ticks in (from, to] where the trace changes. */
+    static List<Integer> changes(int[] r, int from, int to) {
+        List<Integer> out = new ArrayList<>();
+        for (int t = from + 1; t <= to; t++) if (r[t] != r[t - 1]) out.add(t);
+        return out;
+    }
+
+    static int highs(int[] r, int from, int to) {
+        int n = 0;
+        for (int t = from; t <= to; t++) if (r[t] > 0) n++;
+        return n;
+    }
+
+    /** Length of the on run starting at tick t. */
+    static int width(int[] r, int t, int to) {
+        int n = 0;
+        while (t + n <= to && r[t + n] > 0) n++;
+        return n;
+    }
+
+    /** First tick in (from, to] where the trace equals v, or -1. */
+    static int first(int[] r, int from, int to, int v) {
+        for (int t = from + 1; t <= to; t++) if (r[t] == v) return t;
+        return -1;
+    }
+
+    static boolean within(int v, int lo, int hi) {
+        return v >= lo && v <= hi;
+    }
+
+    // ---- gates ----
+
+    /** Walks the inputs through every pair; {@code truth} is indexed left * 2 + right. */
+    static void gate(GameTestHelper h, Part p, boolean... truth) {
+        BlockPos pos = centre(h);
+        part(h, pos, p, FRONT);
+        int[][] in = {{0, 0}, {1, 0}, {1, 1}, {0, 1}, {0, 0}};
+        Runnable[] st = new Runnable[in.length + 1];
+        for (int i = 0; i <= in.length; i++) {
+            int k = i;
+            st[i] = () -> {
+                if (k > 0) {
+                    int[] was = in[k - 1];
+                    int want = truth[was[0] * 2 + was[1]] ? 15 : 0;
+                    int got = sent(h, pos, FRONT);
+                    h.assertTrue(got == want, p + " with left " + was[0] + " right " + was[1] + " should send " + want + ", sent " + got);
+                    h.assertTrue(sent(h, pos, BACK) == 0, p + " sends nothing out of the back");
+                }
+                if (k < in.length) {
+                    power(h, pos.relative(LEFT), in[k][0] == 1);
+                    power(h, pos.relative(RIGHT), in[k][1] == 1);
+                }
+            };
+        }
+        steps(h, 6, st);
+    }
+
+    public static void andGate(GameTestHelper h) { gate(h, Part.AND, false, false, false, true); }
+
+    public static void orGate(GameTestHelper h) { gate(h, Part.OR, false, true, true, true); }
+
+    public static void xorGate(GameTestHelper h) { gate(h, Part.XOR, false, true, true, false); }
+
+    public static void nandGate(GameTestHelper h) { gate(h, Part.NAND, true, true, true, false); }
+
+    public static void norGate(GameTestHelper h) { gate(h, Part.NOR, true, false, false, false); }
+
+    public static void xnorGate(GameTestHelper h) { gate(h, Part.XNOR, true, false, false, true); }
+
+    public static void notGate(GameTestHelper h) {
+        BlockPos pos = centre(h), rear = pos.relative(BACK);
+        part(h, pos, Part.NOT, FRONT);
+        steps(h, 6,
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 15, "no input gives a full output");
+                    power(h, rear, true);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 0, "an input at the back turns it off");
+                    power(h, rear, false);
+                },
+                () -> h.assertTrue(sent(h, pos, FRONT) == 15, "removing the input turns it back on"));
+    }
+
+    public static void srLatch(GameTestHelper h) {
+        BlockPos pos = centre(h), set = pos.relative(LEFT), reset = pos.relative(RIGHT);
+        part(h, pos, Part.SR, FRONT);
+        steps(h, 6,
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 0, "starts off");
+                    power(h, set, true);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 15, "set turns it on");
+                    power(h, set, false);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 15, "it stays on after set ends");
+                    power(h, reset, true);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 0, "reset turns it off");
+                    power(h, reset, false);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 0, "it stays off after reset ends");
+                    power(h, set, true);
+                    power(h, reset, true);
+                },
+                () -> h.assertTrue(sent(h, pos, FRONT) == 0, "reset wins over set"));
+    }
+
+    // ---- weather ----
+
+    static void weather(GameTestHelper h, boolean rain, boolean thunder) {
+        var level = h.getLevel();
+        TestWeather.set(level, rain ? 0 : 1000000, rain ? 1000000 : 0, rain, thunder);
+        level.setRainLevel(rain ? 1 : 0);
+        level.setThunderLevel(thunder ? 1 : 0);
+    }
+
+    /**
+     * Clear, rain, thunderstorm, clear again; {@code want} is the expected state in each. One detector sits on the
+     * ground surface above the check room (the room itself may be underground); a second sits in the room under a
+     * roof and must stay off.
+     */
+    static void detector(GameTestHelper h, Part p, boolean... want) {
+        var level = h.getLevel();
+        BlockPos covered = centre(h);
+        BlockPos top = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, covered);
+        BlockPos pos = top.getY() > covered.getY() + 3 ? top.above() : h.absolutePos(new BlockPos(1, 2, 1));
+        BlockState[] was = {level.getBlockState(pos.below()), level.getBlockState(pos)};
+        part(h, pos, p, FRONT);
+        part(h, covered, p, FRONT);
+        level.setBlock(covered.above(), Blocks.STONE.defaultBlockState(), 3);
+        boolean[][] sky = {{false, false}, {true, false}, {true, true}, {false, false}};
+        String[] name = {"clear sky", "rain", "a thunderstorm", "clear sky again"};
+        weather(h, false, false);
+        Runnable[] st = new Runnable[sky.length + 1];
+        for (int i = 0; i <= sky.length; i++) {
+            int k = i;
+            st[i] = () -> {
+                if (k == 0) {
+                    // sky light settles a few ticks after the roof goes on
+                    h.assertTrue(level.canSeeSky(pos), "the open detector can see the sky");
+                    // sky light under the new roof can lag on a busy test server, so check the roof itself here;
+                    // the later steps check that the roofed part stays off once light has settled
+                    h.assertTrue(level.getHeight(Heightmap.Types.MOTION_BLOCKING, covered.getX(), covered.getZ()) > covered.getY(),
+                            "the roofed detector has a roof over it");
+                }
+                if (k > 0) {
+                    int got = sent(h, pos, FRONT);
+                    h.assertTrue(got == (want[k - 1] ? 15 : 0), p + " in " + name[k - 1] + " should send " + (want[k - 1] ? 15 : 0) + ", sent " + got);
+                    h.assertTrue(sent(h, covered, FRONT) == 0, p + " under a roof stays off in " + name[k - 1]);
+                }
+                if (k < sky.length) weather(h, sky[k][0], sky[k][1]);
+                else if (!pos.equals(h.absolutePos(new BlockPos(1, 2, 1)))) {
+                    level.setBlock(pos, was[1], 3);
+                    level.setBlock(pos.below(), was[0], 3);
+                }
+            };
+        }
+        steps(h, 15, st);
+    }
+
+    public static void rainDetector(GameTestHelper h) {
+        detector(h, Part.RAIN, false, true, true, false);
+    }
+
+    public static void thunderDetector(GameTestHelper h) {
+        detector(h, Part.THUNDER, false, false, true, false);
+    }
+
+    // ---- clocks ----
+
+    public static void clock(GameTestHelper h) {
+        BlockPos pos = centre(h), rear = pos.relative(BACK);
+        part(h, pos, Part.CLOCK, FRONT);
+        int half = CircuitTimings.of(h.getLevel()).value(Part.CLOCK, 0);
+        int end = 2 + half * 6, stop = end + 1, quiet = stop + 3, quietEnd = quiet + half * 2 + 2, again = quietEnd + 1;
+        int[] r = trace(h, 2, end, () -> sent(h, pos, FRONT));
+        int[] q = trace(h, quiet, quietEnd, () -> sent(h, pos, FRONT));
+        int[] a = trace(h, again + 1, again + half * 2 + 2, () -> sent(h, pos, FRONT));
+        h.runAfterDelay(stop, () -> {
+            List<Integer> edges = changes(r, 2, end);
+            h.assertTrue(edges.size() >= 4, "the clock switches at least four times in three periods, switched " + edges.size());
+            for (int i = 1; i < edges.size(); i++) {
+                h.assertTrue(edges.get(i) - edges.get(i - 1) == half, "each half period is " + half + " ticks, saw " + (edges.get(i) - edges.get(i - 1)));
+            }
+            for (int t = 2; t <= end; t++) h.assertTrue(r[t] == 0 || r[t] == 15, "the clock is fully on or off");
+            power(h, rear, true);
+        });
+        h.runAfterDelay(again, () -> {
+            h.assertTrue(highs(q, quiet, quietEnd) == 0, "a signal at the back stops the clock");
+            power(h, rear, false);
+        });
+        h.runAfterDelay(again + half * 2 + 3, () -> {
+            h.assertTrue(highs(a, again + 1, again + half * 2 + 2) > 0, "the clock runs again when the back signal ends");
+            h.succeed();
+        });
+    }
+
+    public static void advancedClock(GameTestHelper h) {
+        BlockPos pos = centre(h), rear = pos.relative(BACK);
+        part(h, pos, Part.ACLOCK, FRONT);
+        int period = CircuitTimings.of(h.getLevel()).value(Part.ACLOCK, 0);
+        int end = 2 + period * 4, stop = end + 1, quiet = stop + 3, quietEnd = quiet + period * 2;
+        int[] r = trace(h, 2, end, () -> sent(h, pos, FRONT));
+        int[] q = trace(h, quiet, quietEnd, () -> sent(h, pos, FRONT));
+        h.runAfterDelay(stop, () -> {
+            List<Integer> up = rises(r, 2, end);
+            h.assertTrue(up.size() >= 3, "at least three pulses in four periods, saw " + up.size());
+            for (int i = 1; i < up.size(); i++) {
+                h.assertTrue(up.get(i) - up.get(i - 1) == period, "pulses are " + period + " ticks apart, saw " + (up.get(i) - up.get(i - 1)));
+            }
+            for (int i = 0; i < up.size() - 1; i++) h.assertTrue(width(r, up.get(i), end) == 2, "each pulse lasts two ticks");
+            power(h, rear, true);
+        });
+        h.runAfterDelay(quietEnd + 1, () -> {
+            h.assertTrue(highs(q, quiet, quietEnd) == 0, "a signal at the back stops the clock");
+            h.succeed();
+        });
+    }
+
+    // ---- repeaters and delays ----
+
+    /** Turns the back input on and off and measures how long the output takes to follow. */
+    static void delayLine(GameTestHelper h, Part p, int... settings) {
+        int n = settings.length;
+        BlockPos[] at = new BlockPos[n];
+        int[] delay = new int[n];
+        CircuitTimings t = CircuitTimings.of(h.getLevel());
+        int max = 0;
+        for (int i = 0; i < n; i++) {
+            at[i] = h.absolutePos(new BlockPos(1 + 4 * i, 2, 3));
+            part(h, at[i], p, FRONT).setting = settings[i];
+            delay[i] = p == Part.FAST ? 1 : t.value(p, settings[i]);
+            max = Math.max(max, delay[i]);
+        }
+        int on = 5, off = on + max + 4, end = off + max + 3;
+        int[][] r = new int[n][];
+        for (int i = 0; i < n; i++) {
+            BlockPos pos = at[i];
+            r[i] = trace(h, on, end, () -> sent(h, pos, FRONT));
+        }
+        h.runAfterDelay(on, () -> { for (BlockPos pos : at) power(h, pos.relative(BACK), true); });
+        h.runAfterDelay(off, () -> { for (BlockPos pos : at) power(h, pos.relative(BACK), false); });
+        h.runAfterDelay(end + 1, () -> {
+            for (int i = 0; i < n; i++) {
+                int up = first(r[i], on, off, 15) - on, down = first(r[i], off, end, 0) - off;
+                h.assertTrue(within(up, delay[i], delay[i] + 1), p + " setting " + settings[i] + " turns on after " + delay[i] + " ticks, took " + up);
+                h.assertTrue(within(down, delay[i], delay[i] + 1), p + " setting " + settings[i] + " turns off after " + delay[i] + " ticks, took " + down);
+            }
+            h.succeed();
+        });
+    }
+
+    public static void fastRepeater(GameTestHelper h) { delayLine(h, Part.FAST, 0); }
+
+    public static void slowRepeater(GameTestHelper h) { delayLine(h, Part.SLOW, 0, 1); }
+
+    public static void rotarySwitch(GameTestHelper h) {
+        BlockPos[] at = new BlockPos[3];
+        Direction[] want = {FRONT, LEFT, RIGHT};
+        for (int i = 0; i < 3; i++) {
+            at[i] = h.absolutePos(new BlockPos(1 + 2 * i, 2, 3));
+            part(h, at[i], Part.ROTARY, FRONT).setting = i;
+        }
+        steps(h, 8,
+                () -> { for (BlockPos pos : at) power(h, pos.relative(BACK), true); },
+                () -> {
+                    for (int i = 0; i < 3; i++) {
+                        for (Direction d : Dirs.plane(Direction.DOWN)) {
+                            int got = sent(h, at[i], d);
+                            h.assertTrue(got == (d == want[i] ? 15 : 0), "setting " + i + " sends only toward " + want[i] + ", sent " + got + " toward " + d);
+                        }
+                    }
+                    for (BlockPos pos : at) power(h, pos.relative(BACK), false);
+                },
+                () -> {
+                    for (int i = 0; i < 3; i++) h.assertTrue(sent(h, at[i], want[i]) == 0, "setting " + i + " turns off with its input");
+                });
+    }
+
+    // ---- wireless ----
+
+    public static void transmitter(GameTestHelper h) {
+        BlockPos tx = h.absolutePos(new BlockPos(1, 2, 3)), rx = h.absolutePos(new BlockPos(5, 2, 3));
+        part(h, tx, Part.TX, FRONT).setting = 3;
+        part(h, rx, Part.RX, FRONT).setting = 3;
+        steps(h, 6,
+                () -> {
+                    h.assertTrue(sent(h, rx, FRONT) == 0, "a receiver is off while its transmitter is unpowered");
+                    power(h, tx.relative(BACK), true);
+                },
+                () -> {
+                    h.assertTrue(sent(h, rx, FRONT) == 15, "a powered transmitter turns on its receiver");
+                    for (Direction d : Dirs.plane(Direction.DOWN)) h.assertTrue(sent(h, tx, d) == 0, "a transmitter sends no signal of its own");
+                    power(h, tx.relative(BACK), false);
+                },
+                () -> h.assertTrue(sent(h, rx, FRONT) == 0, "the receiver turns off when the transmitter stops"));
+    }
+
+    public static void receiver(GameTestHelper h) {
+        BlockPos tx = h.absolutePos(new BlockPos(1, 2, 3)), same = h.absolutePos(new BlockPos(3, 2, 1)), other = h.absolutePos(new BlockPos(5, 2, 3));
+        part(h, tx, Part.TX, FRONT).setting = 11;
+        part(h, same, Part.RX, FRONT).setting = 11;
+        part(h, other, Part.RX, FRONT).setting = 12;
+        steps(h, 6,
+                () -> power(h, tx.relative(BACK), true),
+                () -> {
+                    h.assertTrue(sent(h, same, FRONT) == 15, "a receiver on the same frequency turns on");
+                    h.assertTrue(sent(h, other, FRONT) == 0, "a receiver on another frequency stays off");
+                    h.assertTrue(sent(h, same, BACK) == 0, "a receiver sends only out of its front");
+                    power(h, tx.relative(BACK), false);
+                },
+                () -> h.assertTrue(sent(h, same, FRONT) == 0 && sent(h, other, FRONT) == 0, "both receivers are off"));
+    }
+
+    // ---- timing parts ----
+
+    public static void timer(GameTestHelper h) {
+        BlockPos pos = centre(h), rear = pos.relative(BACK);
+        part(h, pos, Part.TIMER, FRONT);
+        int p = CircuitTimings.of(h.getLevel()).value(Part.TIMER, 0) * 20;
+        int end = 2 + p * 3 + 2, hold = end + 2, quiet = hold + 3, quietEnd = quiet + p + 5, release = quietEnd + 1, last = release + p + 6;
+        int[] r = trace(h, 2, end, () -> sent(h, pos, FRONT));
+        int[] q = trace(h, quiet, quietEnd, () -> sent(h, pos, FRONT));
+        int[] a = trace(h, release, last, () -> sent(h, pos, FRONT));
+        h.runAfterDelay(hold, () -> {
+            List<Integer> up = rises(r, 2, end);
+            h.assertTrue(up.size() >= 2, "the timer pulses every " + p + " ticks, saw " + up.size() + " pulses");
+            for (int i = 1; i < up.size(); i++) h.assertTrue(up.get(i) - up.get(i - 1) == p, "pulses are " + p + " ticks apart, saw " + (up.get(i) - up.get(i - 1)));
+            for (int i = 0; i < up.size() - 1; i++) h.assertTrue(width(r, up.get(i), end) == Logic.PULSE_LEN, "each pulse lasts " + Logic.PULSE_LEN + " ticks");
+            power(h, rear, true);
+        });
+        h.runAfterDelay(release, () -> {
+            h.assertTrue(highs(q, quiet, quietEnd) == 0, "a signal at the back holds the timer");
+            power(h, rear, false);
+        });
+        h.runAfterDelay(last + 1, () -> {
+            int up = first(a, release, last, 15) - release;
+            h.assertTrue(within(up, p - 1, p + 1), "the first pulse comes " + p + " ticks after release, came after " + up);
+            h.succeed();
+        });
+    }
+
+    public static void pulseFormer(GameTestHelper h) {
+        BlockPos rise = h.absolutePos(new BlockPos(1, 2, 3)), fall = h.absolutePos(new BlockPos(5, 2, 3));
+        part(h, rise, Part.PULSE, FRONT).setting = 0;
+        part(h, fall, Part.PULSE, FRONT).setting = 1;
+        int on = 5, off = 25, end = 45;
+        int[] r = trace(h, on, end, () -> sent(h, rise, FRONT));
+        int[] f = trace(h, on, end, () -> sent(h, fall, FRONT));
+        h.runAfterDelay(on, () -> { power(h, rise.relative(BACK), true); power(h, fall.relative(BACK), true); });
+        h.runAfterDelay(off, () -> { power(h, rise.relative(BACK), false); power(h, fall.relative(BACK), false); });
+        h.runAfterDelay(end + 1, () -> {
+            h.assertTrue(highs(r, on, off - 1) == Logic.PULSE_LEN, "a rising input gives one " + Logic.PULSE_LEN + "-tick pulse, saw " + highs(r, on, off - 1));
+            h.assertTrue(highs(r, off, end) == 0, "the rising-edge setting ignores the falling edge");
+            h.assertTrue(highs(f, on, off - 1) == 0, "the falling-edge setting ignores the rising edge");
+            h.assertTrue(highs(f, off, end) == Logic.PULSE_LEN, "a falling input gives one " + Logic.PULSE_LEN + "-tick pulse, saw " + highs(f, off, end));
+            h.succeed();
+        });
+    }
+
+    public static void toggleLatch(GameTestHelper h) {
+        BlockPos pos = centre(h), rear = pos.relative(BACK), side = pos.relative(LEFT);
+        part(h, pos, Part.TOGGLE, FRONT);
+        steps(h, 4,
+                () -> power(h, rear, true),
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 15, "the first rising edge turns it on");
+                    power(h, rear, false);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 15, "a falling edge changes nothing");
+                    power(h, rear, true);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 0, "the next rising edge turns it off");
+                    power(h, rear, false);
+                },
+                () -> power(h, rear, true),
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 15, "a third rising edge turns it on again");
+                    power(h, side, true);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 0, "a side signal forces it off");
+                    power(h, side, false);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 0, "the side signal reset the latch");
+                    power(h, rear, false);
+                },
+                () -> power(h, rear, true),
+                () -> h.assertTrue(sent(h, pos, FRONT) == 15, "it toggles normally after a reset"));
+    }
+
+    public static void counter(GameTestHelper h) {
+        BlockPos pos = centre(h), up = pos.relative(LEFT), down = pos.relative(RIGHT);
+        Face f = part(h, pos, Part.COUNTER, FRONT);
+        f.setting = 2;
+        steps(h, 3,
+                () -> power(h, up, true),
+                () -> {
+                    power(h, up, false);
+                    h.assertTrue(f.count == 1 && sent(h, pos, FRONT) == 0, "one count is below the target of three");
+                },
+                () -> power(h, up, true),
+                () -> {
+                    power(h, up, false);
+                    h.assertTrue(f.count == 2 && sent(h, pos, FRONT) == 0, "two counts are below the target of three");
+                },
+                () -> power(h, up, true),
+                () -> {
+                    power(h, up, false);
+                    h.assertTrue(f.count == 3 && sent(h, pos, FRONT) == 15, "three counts reach the target");
+                },
+                () -> power(h, down, true),
+                () -> {
+                    power(h, down, false);
+                    h.assertTrue(f.count == 2 && sent(h, pos, FRONT) == 0, "the right side counts down");
+                },
+                () -> {
+                    power(h, up, true);
+                    power(h, down, true);
+                },
+                () -> {
+                    power(h, up, false);
+                    power(h, down, false);
+                    h.assertTrue(f.count == 2, "up and down together cancel out, count " + f.count);
+                });
+    }
+
+    public static void multiplexer(GameTestHelper h) {
+        BlockPos pos = centre(h), sel = pos.relative(BACK), l = pos.relative(LEFT), r = pos.relative(RIGHT);
+        part(h, pos, Part.MUX, FRONT);
+        steps(h, 6,
+                () -> power(h, l, true),
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 15, "with no select signal the left input passes");
+                    power(h, sel, true);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 0, "with a select signal the (off) right input passes");
+                    power(h, r, true);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 15, "with a select signal the right input passes");
+                    power(h, l, false);
+                    power(h, sel, false);
+                },
+                () -> h.assertTrue(sent(h, pos, FRONT) == 0, "without select the right input is ignored"));
+    }
+
+    public static void synchronizer(GameTestHelper h) {
+        BlockPos pos = centre(h), l = pos.relative(LEFT), r = pos.relative(RIGHT), b = pos.relative(BACK);
+        part(h, pos, Part.SYNC, FRONT);
+        int[] t = trace(h, 2, 72, () -> sent(h, pos, FRONT));
+        h.runAfterDelay(2, () -> { power(h, l, true); power(h, r, true); });
+        h.runAfterDelay(21, () -> power(h, b, true));
+        h.runAfterDelay(36, () -> power(h, b, false));
+        h.runAfterDelay(38, () -> power(h, b, true));
+        h.runAfterDelay(51, () -> { power(h, l, false); power(h, r, false); power(h, b, false); });
+        h.runAfterDelay(55, () -> { power(h, l, true); power(h, r, true); power(h, b, true); });
+        h.runAfterDelay(73, () -> {
+            h.assertTrue(highs(t, 2, 20) == 0, "two of three inputs give nothing");
+            h.assertTrue(highs(t, 21, 35) == Logic.PULSE_LEN, "all three inputs give one pulse, saw " + highs(t, 21, 35));
+            h.assertTrue(highs(t, 36, 50) == 0, "it does not fire again until every input has dropped");
+            h.assertTrue(highs(t, 55, 72) == Logic.PULSE_LEN, "after all inputs drop it fires again, saw " + highs(t, 55, 72));
+            h.succeed();
+        });
+    }
+
+    public static void randomizer(GameTestHelper h) {
+        BlockPos pos = centre(h), rear = pos.relative(BACK);
+        part(h, pos, Part.RANDOM, FRONT);
+        int n = 30;
+        int[] t = trace(h, 1, 4 * n + 2, () -> sent(h, pos, FRONT));
+        for (int k = 0; k < n; k++) {
+            h.runAfterDelay(4 * k + 2, () -> power(h, rear, true));
+            h.runAfterDelay(4 * k + 4, () -> power(h, rear, false));
+        }
+        h.runAfterDelay(4 * n + 3, () -> {
+            boolean on = false, off = false;
+            for (int k = 0; k < n; k++) {
+                int v = t[4 * k + 3], held = t[4 * k + 5];
+                h.assertTrue(v == 0 || v == 15, "each rising edge gives 0 or 15, gave " + v);
+                h.assertTrue(held == v, "a falling edge leaves the output alone");
+                on |= v == 15;
+                off |= v == 0;
+            }
+            h.assertTrue(on && off, "thirty rising edges give both outcomes");
+            h.succeed();
+        });
+    }
+
+    // ---- living parts ----
+
+    public static void slowOoze(GameTestHelper h) {
+        BlockPos pos = centre(h);
+        Face f = part(h, pos, Part.SLOW_OOZE, FRONT);
+        f.setting = 3;
+        int[] lo = {15, 15}, hi = {0, 0};
+        Direction[] sides = {FRONT, RIGHT};
+        for (int t = 1; t <= 120; t++) {
+            h.runAfterDelay(t, () -> {
+                for (int i = 0; i < 2; i++) {
+                    int v = sent(h, pos, sides[i]);
+                    lo[i] = Math.min(lo[i], v);
+                    hi[i] = Math.max(hi[i], v);
+                }
+                h.assertTrue(sent(h, pos, LEFT) == 0, "a slow ooze has no left output");
+                h.assertTrue(sent(h, pos, BACK) == 0, "nothing out of the back");
+            });
+        }
+        h.runAfterDelay(121, () -> {
+            for (int i = 0; i < 2; i++) h.assertTrue(hi[i] - lo[i] >= 3, "output toward " + sides[i] + " drifts: " + lo[i] + ".." + hi[i]);
+            h.succeed();
+        });
+    }
+
+    /** Charge updates from rest until the blob fires with a steady excitation. */
+    static int sparkSteps(CircuitTimings t, int excite) {
+        double v = 0;
+        int n = 0;
+        while (v < t.sparkThreshold && n < 1000) {
+            v = Living.spark(v, excite, 0, t.sparkLeakPercent, t.sparkThreshold);
+            n++;
+        }
+        return n;
+    }
+
+    public static void sparkBlob(GameTestHelper h) {
+        BlockPos pos = centre(h), l = pos.relative(LEFT), r = pos.relative(RIGHT), b = pos.relative(BACK);
+        part(h, pos, Part.SPARK_BLOB, FRONT);
+        CircuitTimings ct = CircuitTimings.of(h.getLevel());
+        int one = sparkSteps(ct, 15), two = sparkSteps(ct, 30), pulse = ct.sparkPulseTicks, rest = ct.sparkRestTicks;
+        int[] t = trace(h, 1, 230, () -> sent(h, pos, FRONT));
+        h.runAfterDelay(21, () -> power(h, l, true));
+        h.runAfterDelay(92, () -> power(h, l, false));
+        h.runAfterDelay(112, () -> { power(h, l, true); power(h, b, true); });
+        h.runAfterDelay(171, () -> { power(h, b, false); power(h, r, true); });
+        h.runAfterDelay(231, () -> {
+            h.assertTrue(highs(t, 1, 20) == 0, "no input, no spikes");
+            List<Integer> up = rises(t, 21, 91);
+            h.assertTrue(up.size() >= 3, "a steady side input makes repeated spikes, saw " + up.size());
+            h.assertTrue(within(up.get(0) - 21, one - 1, one + 1), "first spike after " + one + " ticks of charge, came after " + (up.get(0) - 21));
+            for (int i = 1; i < up.size(); i++) {
+                h.assertTrue(up.get(i) - up.get(i - 1) == pulse + rest + one - 1, "spikes " + (pulse + rest + one - 1) + " ticks apart, saw " + (up.get(i) - up.get(i - 1)));
+            }
+            for (int s : up) if (s + pulse < 92) h.assertTrue(width(t, s, 230) == pulse, "each spike lasts " + pulse + " ticks");
+            h.assertTrue(highs(t, 114, 170) == 0, "an equal signal at the back holds it quiet");
+            List<Integer> fast = rises(t, 171, 230);
+            h.assertTrue(fast.size() >= 2, "both sides together keep spiking");
+            for (int i = 1; i < fast.size(); i++) {
+                h.assertTrue(fast.get(i) - fast.get(i - 1) == pulse + rest + two - 1, "both sides add up: spikes " + (pulse + rest + two - 1) + " ticks apart, saw " + (fast.get(i) - fast.get(i - 1)));
+            }
+            h.succeed();
+        });
+    }
+
+    public static void axonStrip(GameTestHelper h) {
+        CircuitTimings ct = CircuitTimings.of(h.getLevel());
+        h.assertTrue(ct.axonThreshold > 5 && ct.axonThreshold <= 8, "this check expects a threshold between 6 and 8");
+        int pulse = ct.sparkPulseTicks, delay = ct.axonDelayTicks;
+        // A: fed through a comparator reading a composter, to try levels either side of the threshold
+        BlockPos a = centre(h), src = a.relative(BACK), bin = src.relative(BACK);
+        part(h, a, Part.AXON_STRIP, FRONT);
+        face(h, src, Face.COMPARATOR, 0, FRONT, 0);
+        composter(h, bin, 5);
+        int[] ta = trace(h, 1, 80, () -> sent(h, a, FRONT));
+        h.runAfterDelay(41, () -> composter(h, bin, 8));
+        // B: a plain full signal, to check the delay and the rest after a spike
+        BlockPos b = h.absolutePos(new BlockPos(1, 2, 1)), rb = b.relative(BACK);
+        part(h, b, Part.AXON_STRIP, FRONT);
+        int[] tb = trace(h, 5, 50, () -> sent(h, b, FRONT));
+        h.runAfterDelay(5, () -> power(h, rb, true));
+        h.runAfterDelay(14, () -> power(h, rb, false));
+        h.runAfterDelay(16, () -> power(h, rb, true));
+        h.runAfterDelay(30, () -> power(h, rb, false));
+        h.runAfterDelay(32, () -> power(h, rb, true));
+        h.runAfterDelay(81, () -> {
+            h.assertTrue(highs(ta, 1, 40) == 0, "a level below the threshold never fires");
+            List<Integer> up = rises(ta, 41, 80);
+            h.assertTrue(up.size() == 1, "reaching the threshold fires exactly once while held, fired " + up.size());
+            h.assertTrue(width(ta, up.get(0), 80) == pulse, "the spike lasts " + pulse + " ticks");
+            List<Integer> ub = rises(tb, 5, 50);
+            h.assertTrue(ub.size() == 2, "a rise during the rest is ignored: expected two spikes, saw " + ub.size());
+            h.assertTrue(within(ub.get(0) - 5, delay, delay + 1), "the spike follows the input after " + delay + " ticks, took " + (ub.get(0) - 5));
+            h.assertTrue(within(ub.get(1) - 32, delay, delay + 1), "a rise after the rest fires again after " + delay + " ticks, took " + (ub.get(1) - 32));
+            for (int s : ub) h.assertTrue(width(tb, s, 50) == pulse, "each spike lasts " + pulse + " ticks");
+            h.succeed();
+        });
+    }
+
+    public static void fadeGel(GameTestHelper h) {
+        BlockPos pos = centre(h), rear = pos.relative(BACK);
+        part(h, pos, Part.FADE_GEL, FRONT);
+        double tau = CircuitTimings.of(h.getLevel()).value(Part.FADE_GEL, 0) * 20.0 / 3.0;
+        double zero = tau * Math.log(30);
+        int off = 15, end = off + (int) Math.ceil(zero) + 10;
+        int[] t = trace(h, 5, end, () -> sent(h, pos, FRONT));
+        h.runAfterDelay(5, () -> power(h, rear, true));
+        h.runAfterDelay(off, () -> {
+            h.assertTrue(t[off - 1] == 15, "the gel rises to its input at once");
+            power(h, rear, false);
+        });
+        h.runAfterDelay(end + 1, () -> {
+            h.assertTrue(first(t, 5, 8, 15) > 0, "the gel reaches 15 within two ticks");
+            int levels = 0;
+            for (int k = off + 1; k <= end; k++) {
+                h.assertTrue(t[k] <= t[k - 1], "the gel only falls once its input is gone");
+                if (t[k] > 0 && t[k] < 15 && t[k] != t[k - 1]) levels++;
+            }
+            h.assertTrue(levels >= 5, "the gel steps down through the levels, saw " + levels);
+            int z = first(t, off, end, 0) - off;
+            h.assertTrue(within(z, (int) Math.floor(zero) - 1, (int) Math.ceil(zero) + 1), "the gel empties in about " + Math.round(zero) + " ticks, took " + z);
+            h.succeed();
+        });
+    }
+
+    public static void bitStrip(GameTestHelper h) {
+        BlockPos pos = centre(h), data = pos.relative(LEFT), lock = pos.relative(RIGHT), clk = pos.relative(BACK);
+        Face f = part(h, pos, Part.BIT_STRIP, FRONT);
+        List<Runnable> st = new ArrayList<>();
+        int[] bits = {1, 0, 1, 1, 0, 0, 0, 0};
+        for (int i = 0; i < bits.length; i++) {
+            int k = i;
+            st.add(() -> power(h, data, bits[k] == 1));
+            st.add(() -> power(h, clk, true));
+            st.add(() -> {
+                power(h, clk, false);
+                if (k == 3) h.assertTrue(f.count == 0b1011 && sent(h, pos, FRONT) == 0, "four clocks shift in 1011, register " + f.count);
+            });
+        }
+        st.add(() -> {
+            h.assertTrue(f.count == 0b10110000 && sent(h, pos, FRONT) == 11, "the top four bits drive the output, sent " + sent(h, pos, FRONT));
+            power(h, lock, true);
+            power(h, data, false);
+        });
+        st.add(() -> power(h, clk, true));
+        st.add(() -> {
+            power(h, clk, false);
+            power(h, lock, false);
+            h.assertTrue(f.count == 0b01100001 && sent(h, pos, FRONT) == 6, "lock loops the top bit around, register " + f.count);
+            f.setting = 1;
+        });
+        st.add(() -> power(h, clk, true));
+        st.add(() -> {
+            power(h, clk, false);
+            h.assertTrue(f.count == 0b11000011 && sent(h, pos, FRONT) == 12, "mutate mode feeds back taps 7, 5, 4 and 3, register " + f.count);
+        });
+        steps(h, 3, st.toArray(new Runnable[0]));
+    }
+
+    public static void memoryVein(GameTestHelper h) {
+        BlockPos pos = centre(h), fwd = pos.relative(BACK), back = pos.relative(FRONT);
+        Face f = part(h, pos, Part.MEMORY_VEIN, FRONT);
+        CircuitTimings ct = CircuitTimings.of(h.getLevel());
+        int start = (int) Math.round(15 * ct.veinStartPercent / 100.0);
+        int[] early = new int[1], grown = new int[1];
+        double[] gain = new double[2];
+        h.runAfterDelay(5, () -> power(h, fwd, true));
+        h.runAfterDelay(10, () -> {
+            early[0] = sent(h, pos, FRONT);
+            gain[0] = f.getD(0);
+            h.assertTrue(within(early[0], start - 1, start + 1), "a fresh vein passes about " + ct.veinStartPercent + "% of its input, sent " + early[0]);
+        });
+        h.runAfterDelay(150, () -> {
+            grown[0] = sent(h, pos, FRONT);
+            gain[1] = f.getD(0);
+            h.assertTrue(gain[1] > gain[0] && grown[0] >= early[0] + 2, "use strengthens the vein: " + early[0] + " to " + grown[0]);
+            power(h, fwd, false);
+            power(h, back, true);
+        });
+        h.runAfterDelay(300, () -> {
+            h.assertTrue(f.getD(0) < gain[1], "a signal coming back the other way weakens the vein");
+            power(h, back, false);
+            power(h, fwd, true);
+        });
+        h.runAfterDelay(305, () -> {
+            int now = sent(h, pos, FRONT);
+            h.assertTrue(now < grown[0] - 1, "the weakened vein passes less than before: " + now + " after " + grown[0]);
+            h.succeed();
+        });
+    }
+
+    // ---- paste, sticky repeater, sticky comparator ----
+
+    public static void paste(GameTestHelper h) {
+        BlockPos a = centre(h), b = a.relative(RIGHT), src = a.relative(LEFT);
+        int arms = bit(LEFT) | bit(RIGHT);
+        Face fa = face(h, a, Face.PASTE, 0, FRONT, arms);
+        Face fb = face(h, b, Face.PASTE, 0, FRONT, arms);
+        steps(h, 4,
+                () -> power(h, src, true),
+                () -> {
+                    h.assertTrue(fa.power == 15 && fb.power == 14, "paste loses one level per step: " + fa.power + ", " + fb.power);
+                    h.assertTrue(sent(h, b, RIGHT) == 14, "the trail end powers the block it points at");
+                    h.assertTrue(sent(h, b, FRONT) == 0, "paste does not power sides it has no arm toward");
+                    power(h, src, false);
+                },
+                () -> h.assertTrue(fa.power == 0 && fb.power == 0 && sent(h, b, RIGHT) == 0, "the trail empties when its source goes"));
+    }
+
+    public static void stickyRepeater(GameTestHelper h) {
+        BlockPos pos = centre(h), rear = pos.relative(BACK), locker = pos.relative(LEFT), lockSrc = locker.relative(LEFT);
+        Face f = face(h, pos, Face.REPEATER, 0, FRONT, 0);
+        f.delay = 2;
+        Face lk = face(h, locker, Face.REPEATER, 0, LEFT.getOpposite(), 0);
+        int d = f.delay * Logic.REPEATER_STEP;
+        int[] t = trace(h, 5, 30, () -> sent(h, pos, FRONT));
+        int[] p = trace(h, 80, 100, () -> sent(h, pos, FRONT));
+        h.runAfterDelay(5, () -> power(h, rear, true));
+        h.runAfterDelay(16, () -> power(h, rear, false));
+        h.runAfterDelay(31, () -> {
+            int up = first(t, 5, 15, 15) - 5, down = first(t, 16, 30, 0) - 16;
+            h.assertTrue(within(up, d, d + 1), "delay 2 turns on after " + d + " ticks, took " + up);
+            h.assertTrue(within(down, d, d + 1), "delay 2 turns off after " + d + " ticks, took " + down);
+            power(h, rear, true);
+        });
+        h.runAfterDelay(41, () -> {
+            h.assertTrue(sent(h, pos, FRONT) == 15, "on again before locking");
+            power(h, lockSrc, true);
+        });
+        h.runAfterDelay(51, () -> {
+            h.assertTrue(lk.power == 15 && f.locked, "a powered repeater pointing at its side locks it");
+            power(h, rear, false);
+        });
+        h.runAfterDelay(63, () -> {
+            h.assertTrue(sent(h, pos, FRONT) == 15, "a locked repeater holds its output");
+            power(h, lockSrc, false);
+        });
+        h.runAfterDelay(77, () -> h.assertTrue(!f.locked && sent(h, pos, FRONT) == 0, "unlocked, it follows its input again"));
+        h.runAfterDelay(80, () -> power(h, rear, true));
+        h.runAfterDelay(81, () -> power(h, rear, false));
+        h.runAfterDelay(101, () -> {
+            h.assertTrue(highs(p, 80, 100) == d, "a one-tick input is stretched to the delay, " + d + " ticks; saw " + highs(p, 80, 100));
+            h.succeed();
+        });
+    }
+
+    public static void stickyComparator(GameTestHelper h) {
+        BlockPos pos = centre(h), rear = pos.relative(BACK), side = pos.relative(LEFT), sideBin = side.relative(LEFT);
+        Face f = face(h, pos, Face.COMPARATOR, 0, FRONT, 0);
+        f.mode = 1;
+        face(h, side, Face.COMPARATOR, 0, LEFT.getOpposite(), 0);
+        composter(h, sideBin, 6);
+        power(h, rear, true);
+        steps(h, 10,
+                () -> {
+                    h.assertTrue(sent(h, side, LEFT.getOpposite()) == 6, "a comparator reads a composter's fill level");
+                    h.assertTrue(sent(h, pos, FRONT) == 9, "subtract mode takes the side from the back: 15 - 6, sent " + sent(h, pos, FRONT));
+                    f.mode = 0;
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 15, "compare mode passes the back when it is at least the side");
+                    composter(h, rear, 5);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 0, "compare mode gives nothing when the back (5) is below the side (6)");
+                    composter(h, rear, 8);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 8, "compare mode passes the back level 8");
+                    f.mode = 1;
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 2, "subtract mode gives 8 - 6");
+                    h.getLevel().setBlock(sideBin, Blocks.AIR.defaultBlockState(), 3);
+                },
+                () -> h.assertTrue(sent(h, pos, FRONT) == 8, "with no side signal the back passes whole"));
+    }
+
+    public static void beatMixer(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos pos = h.absolutePos(new BlockPos(3, 2, 3));
+        Direction front = Direction.NORTH, left = Dirs.side(Direction.DOWN, front, 1);
+        part(h, pos, Part.BEAT_MIXER, front);
+        BlockPos clock = pos.relative(left);
+        h.runAfterDelay(2, () -> level.setBlock(clock, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3));
+        h.runAfterDelay(4, () -> {
+            h.assertTrue(sent(h, pos, front) == 1, "one beat on A sets the divide-by-two step");
+            level.setBlock(clock, Blocks.AIR.defaultBlockState(), 3);
+        });
+        h.runAfterDelay(6, () -> level.setBlock(clock, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3));
+        h.runAfterDelay(8, () -> {
+            h.assertTrue(sent(h, pos, front) == 2, "a second beat moves to the divide-by-four step");
+            level.setBlock(pos.relative(front.getOpposite()), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        });
+        h.runAfterDelay(10, () -> {
+            h.assertTrue(sent(h, pos, front) == 0, "the back input resets both counters");
+            h.succeed();
+        });
+    }
+
+    public static void beatFollower(GameTestHelper h) {
+        BlockPos pos = h.absolutePos(new BlockPos(3, 2, 3));
+        Direction front = Direction.NORTH;
+        part(h, pos, Part.BEAT_FOLLOWER, front);
+        int[] seen = new int[2];
+        for (int t = 1; t <= 45; t++) {
+            h.runAfterDelay(t, () -> seen[sent(h, pos, front) > 0 ? 1 : 0]++);
+        }
+        h.runAfterDelay(46, () -> {
+            h.assertTrue(seen[0] > 5 && seen[1] > 5, "with no input it keeps its own beat: " + seen[0] + " off, " + seen[1] + " on");
+            h.assertTrue(sent(h, pos, front.getOpposite()) == 0, "nothing out of the back");
+            h.succeed();
+        });
+    }
+
+    public static void boingGel(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos pos = h.absolutePos(new BlockPos(3, 2, 3));
+        Direction front = Direction.NORTH;
+        part(h, pos, Part.BOING_GEL, front);
+        int[] lo = {15}, hi = {0};
+        h.runAfterDelay(2, () -> level.setBlock(pos.relative(front.getOpposite()), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3));
+        for (int t = 4; t <= 9; t++) {
+            h.runAfterDelay(t, () -> {
+                int v = sent(h, pos, front);
+                lo[0] = Math.min(lo[0], v);
+                hi[0] = Math.max(hi[0], v);
+            });
+        }
+        h.runAfterDelay(10, () -> h.assertTrue(hi[0] > 9 && lo[0] < 6, "a strike rings above and below the middle: " + lo[0] + ".." + hi[0]));
+        h.runAfterDelay(40, () -> {
+            h.assertTrue(sent(h, pos, front) == 0, "the ring dies out");
+            h.succeed();
+        });
+    }
+
+    public static void switchableGate(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos pos = h.absolutePos(new BlockPos(3, 2, 3));
+        Direction front = Direction.NORTH, left = Dirs.side(Direction.DOWN, front, 1), right = Dirs.side(Direction.DOWN, front, -1);
+        Face f = part(h, pos, Part.SWITCHABLE_GATE, front);
+        level.setBlock(pos.relative(left), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(f.count == 0 && sent(h, pos, front) == 0, "no selector is AND, so A alone gives nothing");
+            level.setBlock(pos.relative(front.getOpposite()), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        });
+        h.runAfterDelay(10, () -> {
+            h.assertTrue(f.count == 7 && sent(h, pos, front) == 0, "a full selector is A = B, and 15 is not 0");
+            level.setBlock(pos.relative(right), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        });
+        h.runAfterDelay(15, () -> {
+            h.assertTrue(sent(h, pos, front) == 15, "equal inputs pass A = B");
+            h.succeed();
+        });
+    }
+
+    public static void encoder(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos pos = h.absolutePos(new BlockPos(3, 2, 3));
+        Direction front = Direction.NORTH, left = Dirs.side(Direction.DOWN, front, 1), right = Dirs.side(Direction.DOWN, front, -1);
+        BlockPos back = pos.relative(front.getOpposite());
+        Face f = part(h, pos, Part.ENCODER, front);
+        level.setBlock(pos.relative(left), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        level.setBlock(pos.relative(right), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(sent(h, pos, front) == 5, "left (1) and right (4) give 5, got " + sent(h, pos, front));
+            level.setBlock(back, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        });
+        h.runAfterDelay(10, () -> {
+            h.assertTrue(sent(h, pos, front) == 7, "all three bits give 7, got " + sent(h, pos, front));
+            f.setting = 2;
+            for (BlockPos q : new BlockPos[] {pos.relative(left), pos.relative(right), back}) level.setBlock(q, Blocks.AIR.defaultBlockState(), 3);
+        });
+        h.runAfterDelay(19, () -> {
+            int v = sent(h, pos, front);
+            h.assertTrue(v >= 3 && v <= 6, "glide walks down one level at a time, got " + v);
+        });
+        h.runAfterDelay(50, () -> {
+            h.assertTrue(sent(h, pos, front) == 0, "glide settles on the new value");
+            h.succeed();
+        });
+    }
+
+    public static void analogMath(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos pos = h.absolutePos(new BlockPos(3, 2, 3));
+        Direction front = Direction.NORTH, left = Dirs.side(Direction.DOWN, front, 1);
+        Face f = part(h, pos, Part.ANALOG_MATH, front);
+        level.setBlock(pos.relative(front.getOpposite()), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(sent(h, pos, front) == 15, "math adds A 15 and B 0");
+            f.setting = 1;
+        });
+        h.runAfterDelay(10, () -> {
+            h.assertTrue(sent(h, pos, front) == 0, "invert gives 15 minus the sum");
+            f.setting = 2;
+        });
+        h.runAfterDelay(15, () -> {
+            h.assertTrue(sent(h, pos, front) == 15, "cut passes A while B is low");
+            level.setBlock(pos.relative(left), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        });
+        h.runAfterDelay(20, () -> {
+            h.assertTrue(sent(h, pos, front) == 0, "cut drops to 0 once B is past halfway");
+            h.succeed();
+        });
+    }
+
+    public static void echoBlob(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos pos = h.absolutePos(new BlockPos(3, 2, 3));
+        Direction front = Direction.NORTH;
+        BlockPos back = pos.relative(front.getOpposite());
+        part(h, pos, Part.ECHO_BLOB, front);
+        int[] early = {0}, echo = {0};
+        h.runAfterDelay(2, () -> level.setBlock(back, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3));
+        h.runAfterDelay(4, () -> level.setBlock(back, Blocks.AIR.defaultBlockState(), 3));
+        for (int t = 3; t <= 9; t++) h.runAfterDelay(t, () -> early[0] = Math.max(early[0], sent(h, pos, front)));
+        for (int t = 10; t <= 18; t++) h.runAfterDelay(t, () -> echo[0] = Math.max(echo[0], sent(h, pos, front)));
+        h.runAfterDelay(30, () -> {
+            h.assertTrue(early[0] == 0, "nothing comes out before the delay");
+            h.assertTrue(echo[0] == 15, "the pulse comes back after the delay, got " + echo[0]);
+            h.assertTrue(sent(h, pos, front) == 0, "a plain echo comes back once");
+            h.succeed();
+        });
+    }
+
+    public static void echoFeedback(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos pos = h.absolutePos(new BlockPos(3, 2, 3));
+        Direction front = Direction.NORTH;
+        BlockPos back = pos.relative(front.getOpposite());
+        Face f = part(h, pos, Part.ECHO_BLOB, front);
+        f.setting = 1;
+        boolean[] seen = new boolean[16];
+        h.runAfterDelay(2, () -> level.setBlock(back, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3));
+        h.runAfterDelay(4, () -> level.setBlock(back, Blocks.AIR.defaultBlockState(), 3));
+        for (int t = 5; t <= 45; t++) h.runAfterDelay(t, () -> seen[sent(h, pos, front)] = true);
+        h.runAfterDelay(80, () -> {
+            h.assertTrue(seen[15] && seen[9] && seen[5], "feedback repeats the pulse at 15, then 9, then 5");
+            h.assertTrue(sent(h, pos, front) == 0, "the repeats fade out");
+            h.succeed();
+        });
+    }
+
+    public static void splitGel(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos pos = h.absolutePos(new BlockPos(3, 2, 3));
+        Direction front = Direction.NORTH, left = Dirs.side(Direction.DOWN, front, 1), right = Dirs.side(Direction.DOWN, front, -1);
+        BlockPos back = pos.relative(front.getOpposite());
+        Face f = part(h, pos, Part.SPLIT_GEL, front);
+        level.setBlock(back, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        h.runAfterDelay(3, () -> {
+            h.assertTrue(sent(h, pos, front) == 8 && sent(h, pos, left) == 8 && sent(h, pos, right) == 8, "15 in gives half (8) out the front and both sides");
+            h.assertTrue(sent(h, pos, front.getOpposite()) == 0, "nothing out of the back");
+            f.setting = 1;
+        });
+        h.runAfterDelay(6, () -> {
+            h.assertTrue(sent(h, pos, front) == 0, "inverted, a full input gives nothing");
+            level.setBlock(back, Blocks.AIR.defaultBlockState(), 3);
+        });
+        h.runAfterDelay(9, () -> {
+            h.assertTrue(sent(h, pos, front) == 8, "inverted, no input gives half");
+            h.succeed();
+        });
+    }
+
+    public static void lightSensor(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos pos = h.absolutePos(new BlockPos(3, 2, 3));
+        Direction front = Direction.NORTH;
+        Face f = part(h, pos, Part.LIGHT_SENSOR, front);
+        level.setBlock(pos.relative(front, 2), Blocks.GLOWSTONE.defaultBlockState(), 3);
+        int[] full = {0};
+        h.runAfterDelay(4, () -> {
+            full[0] = sent(h, pos, front);
+            h.assertTrue(full[0] >= 13, "glowstone two blocks away lights the part to at least 13, got " + full[0]);
+            f.setting = 1;
+        });
+        h.runAfterDelay(8, () -> {
+            int v = sent(h, pos, front);
+            h.assertTrue(v < full[0], "vactrol rises slowly, got " + v + " against " + full[0]);
+        });
+        h.runAfterDelay(50, () -> {
+            h.assertTrue(sent(h, pos, front) >= 14, "vactrol reaches the light up to two blocks ahead, got " + sent(h, pos, front));
+            h.succeed();
+        });
+    }
+
+    // ---- wild parts ----
+
+    public static void rateGel(GameTestHelper h) {
+        BlockPos pos = centre(h), rear = pos.relative(BACK);
+        part(h, pos, Part.RATE_GEL, FRONT);
+        int window = CircuitTimings.of(h.getLevel()).value(Part.RATE_GEL, 0);
+        h.assertTrue(window >= 10, "this check expects a window of at least 10 ticks");
+        int[] t = trace(h, 1, 160, () -> sent(h, pos, FRONT));
+        // ten full swings, one every two ticks
+        for (int k = 0; k < 10; k++) {
+            boolean on = k % 2 == 0;
+            h.runAfterDelay(5 + 2 * k, () -> power(h, rear, on));
+        }
+        h.runAfterDelay(30, () -> power(h, rear, true));
+        h.runAfterDelay(161, () -> {
+            h.assertTrue(highs(t, 1, 4) == 0, "no movement, no output");
+            int peak = 0;
+            for (int k = 5; k <= 26; k++) peak = Math.max(peak, t[k]);
+            h.assertTrue(peak >= 5, "ten fast swings push the rate up, peak " + peak);
+            h.assertTrue(t[160] == 0, "a steady input lets the rate fall back to 0, still " + t[160]);
+            for (int k = 32; k <= 160; k++) h.assertTrue(t[k] <= t[k - 1], "with a steady input the rate only falls");
+            h.succeed();
+        });
+    }
+
+    public static void dripOscillator(GameTestHelper h) {
+        BlockPos pos = centre(h), rear = pos.relative(BACK);
+        part(h, pos, Part.DRIP_OSCILLATOR, FRONT);
+        CircuitTimings ct = CircuitTimings.of(h.getLevel());
+        int fast = ct.dripFastTicks, pulse = ct.dripPulseTicks;
+        h.assertTrue(ct.dripSlowTicks > 40, "this check expects the slow drip to take over 40 ticks");
+        int[] t = trace(h, 1, 100, () -> sent(h, pos, FRONT));
+        int[] ramp = trace(h, 1, 100, () -> sent(h, pos, RIGHT));
+        h.runAfterDelay(40, () -> power(h, rear, true));
+        h.runAfterDelay(101, () -> {
+            h.assertTrue(highs(t, 1, 38) == 0, "with no input the drip is slow: no drop in the first 38 ticks");
+            List<Integer> up = rises(t, 50, 100);
+            h.assertTrue(up.size() >= 50 / fast - 2, "a full input drips every " + fast + " ticks, saw " + up.size());
+            for (int i = 1; i < up.size(); i++) h.assertTrue(up.get(i) - up.get(i - 1) == fast, "drops " + fast + " ticks apart, saw " + (up.get(i) - up.get(i - 1)));
+            for (int u : up) if (u + pulse < 100) h.assertTrue(width(t, u, 100) == pulse, "each drop lasts " + pulse + " ticks");
+            java.util.Set<Integer> levels = new java.util.HashSet<>();
+            for (int k = 50; k <= 100; k++) levels.add(ramp[k]);
+            h.assertTrue(levels.size() >= 3, "the right side ramps through levels, saw " + levels);
+            h.assertTrue(sent(h, pos, LEFT) == 0 && sent(h, pos, BACK) == 0, "nothing out of the left or back");
+            h.succeed();
+        });
+    }
+
+    public static void snapGel(GameTestHelper h) {
+        BlockPos pos = centre(h), src = pos.relative(BACK), bin = src.relative(BACK), clk = pos.relative(LEFT);
+        Face f = part(h, pos, Part.SNAP_GEL, FRONT);
+        face(h, src, Face.COMPARATOR, 0, FRONT, 0);
+        CircuitTimings ct = CircuitTimings.of(h.getLevel());
+        int[] major = ct.snapSets[0];
+        int free = ct.snapFreeTicks;
+        composter(h, bin, 3);
+        h.runAfterDelay(5, () -> h.assertTrue(sent(h, pos, FRONT) == Living.snap(3, major), "3 snaps to " + Living.snap(3, major) + ", sent " + sent(h, pos, FRONT)));
+        h.runAfterDelay(6, () -> composter(h, bin, 6));
+        h.runAfterDelay(11, () -> {
+            h.assertTrue(sent(h, pos, FRONT) == Living.snap(6, major), "6 snaps to " + Living.snap(6, major) + ", sent " + sent(h, pos, FRONT));
+            f.setting = 5;
+        });
+        h.runAfterDelay(14, () -> {
+            int want = Living.snap(6, Living.crushSet(ct.snapCrush[1]));
+            h.assertTrue(sent(h, pos, FRONT) == want, "crushed to " + ct.snapCrush[1] + " levels, 6 gives " + want + ", sent " + sent(h, pos, FRONT));
+            f.setting = 0;
+            composter(h, bin, 3);
+        });
+        h.runAfterDelay(20, () -> power(h, clk, true));
+        h.runAfterDelay(22, () -> {
+            power(h, clk, false);
+            composter(h, bin, 5); // not 7: a level-7 composter ripens to 8 on its own
+        });
+        h.runAfterDelay(28, () -> h.assertTrue(sent(h, pos, FRONT) == Living.snap(3, major), "a clock holds the snapped level while the input moves, sent " + sent(h, pos, FRONT)));
+        h.runAfterDelay(20 + free + 5, () -> {
+            h.assertTrue(sent(h, pos, FRONT) == Living.snap(5, major), "after " + free + " ticks the hold lets go and it follows again, sent " + sent(h, pos, FRONT));
+            h.succeed();
+        });
+    }
+
+    public static void bounceBlob(GameTestHelper h) {
+        BlockPos pos = centre(h), rear = pos.relative(BACK);
+        Face f = part(h, pos, Part.BOUNCE_BLOB, FRONT);
+        CircuitTimings ct = CircuitTimings.of(h.getLevel());
+        int n = ct.bounceCounts[0];
+        int[] t = trace(h, 1, 150, () -> sent(h, pos, FRONT));
+        int[] side = trace(h, 1, 150, () -> Math.min(sent(h, pos, LEFT), sent(h, pos, RIGHT)));
+        h.runAfterDelay(2, () -> power(h, rear, true));
+        h.runAfterDelay(4, () -> power(h, rear, false));
+        h.runAfterDelay(74, () -> f.setting = 3);
+        h.runAfterDelay(76, () -> power(h, rear, true));
+        h.runAfterDelay(78, () -> power(h, rear, false));
+        h.runAfterDelay(151, () -> {
+            List<Integer> up = rises(t, 1, 73);
+            h.assertTrue(up.size() == n, "one trigger gives " + n + " bounces, saw " + up.size());
+            h.assertTrue(t[up.get(0)] == 15, "the first bounce is full strength, got " + t[up.get(0)]);
+            for (int i = 1; i < up.size(); i++) h.assertTrue(t[up.get(i)] < t[up.get(i - 1)], "each bounce is weaker than the one before");
+            for (int i = 2; i < up.size(); i++) h.assertTrue(up.get(i) - up.get(i - 1) < up.get(i - 1) - up.get(i - 2), "the gaps shrink");
+            List<Integer> end = rises(side, 1, 73);
+            h.assertTrue(end.size() == 1 && end.get(0) > up.get(up.size() - 1), "both sides pulse once after the last bounce, saw " + end);
+            List<Integer> rev = rises(t, 75, 150);
+            h.assertTrue(rev.size() == n, "reversed, still " + n + " bounces, saw " + rev.size());
+            h.assertTrue(t[rev.get(0)] < 15 && t[rev.get(rev.size() - 1)] == 15, "reversed, the strong hit comes last");
+            h.assertTrue(sent(h, pos, BACK) == 0, "nothing out of the back");
+            h.succeed();
+        });
+    }
+
+    public static void fireflyGel(GameTestHelper h) {
+        BlockPos a = centre(h), b = a.relative(RIGHT), c = h.absolutePos(new BlockPos(1, 2, 1)), cr = c.relative(BACK);
+        part(h, a, Part.FIREFLY_GEL, FRONT);
+        part(h, b, Part.FIREFLY_GEL, FRONT);
+        Face fc = part(h, c, Part.FIREFLY_GEL, FRONT);
+        int end = 560;
+        int[] ta = trace(h, 1, end, () -> sent(h, a, LEFT));
+        int[] tb = trace(h, 1, end, () -> sent(h, b, RIGHT));
+        long[] poweredAt = new long[1];
+        h.runAfterDelay(20, () -> {
+            poweredAt[0] = h.getLevel().getGameTime();
+            power(h, cr, true);
+        });
+        h.runAfterDelay(23, () -> h.assertTrue(fc.getL(2) >= poweredAt[0] && sent(h, c, LEFT) == 15,
+                "a rising back input makes it flash at once, last flash " + fc.getL(2) + " after power at " + poweredAt[0]));
+        h.runAfterDelay(end + 1, () -> {
+            List<Integer> fa = rises(ta, 400, end), fb = rises(tb, 400, end);
+            h.assertTrue(fa.size() >= 2 && fb.size() >= 2, "both fireflies keep flashing");
+            for (int x : fa) {
+                boolean near = false;
+                for (int y : fb) near |= Math.abs(x - y) <= 1;
+                h.assertTrue(near, "two fireflies side by side flash together after a while: " + fa + " against " + fb);
+            }
+            h.succeed();
+        });
+    }
+
+    public static void gloopHunt(GameTestHelper h) {
+        BlockPos pos = centre(h), rear = pos.relative(BACK), cull = pos.relative(LEFT);
+        part(h, pos, Part.GLOOP_HUNT, FRONT);
+        int cycle = CircuitTimings.of(h.getLevel()).gloopCycleSeconds * 20;
+        int end = cycle + 40;
+        int[] prey = trace(h, 1, end, () -> sent(h, pos, FRONT));
+        int[] pred = trace(h, 1, end, () -> sent(h, pos, RIGHT));
+        h.runAfterDelay(6, () -> power(h, rear, true));
+        h.runAfterDelay(9, () -> power(h, cull, true));
+        h.runAfterDelay(end + 1, () -> {
+            h.assertTrue(prey[8] - prey[5] >= 3, "food at the back adds prey: " + prey[5] + " to " + prey[8]);
+            h.assertTrue(pred[8] - pred[11] >= 2, "a cull on the left takes predators: " + pred[8] + " to " + pred[11]);
+            int plo = 15, phi = 0, qlo = 15, qhi = 0;
+            for (int k = 12; k <= end; k++) {
+                plo = Math.min(plo, prey[k]);
+                phi = Math.max(phi, prey[k]);
+                qlo = Math.min(qlo, pred[k]);
+                qhi = Math.max(qhi, pred[k]);
+            }
+            h.assertTrue(phi - plo >= 5, "prey rise and fall, " + plo + ".." + phi);
+            h.assertTrue(qhi - qlo >= 5, "predators rise and fall, " + qlo + ".." + qhi);
+            h.assertTrue(sent(h, pos, LEFT) == 0 && sent(h, pos, BACK) == 0, "nothing out of the left or back");
+            h.succeed();
+        });
+    }
+
+    public static void benjoBlob(GameTestHelper h) {
+        BlockPos pos = centre(h), rear = pos.relative(BACK);
+        Face f = part(h, pos, Part.BENJO_BLOB, FRONT);
+        int hold = CircuitTimings.of(h.getLevel()).benjoHoldTicks;
+        h.assertTrue(hold > 25, "this check expects the clock hold to be over 25 ticks");
+        int[] main = trace(h, 1, 300, () -> sent(h, pos, FRONT));
+        int[] rung = trace(h, 1, 300, () -> sent(h, pos, RIGHT));
+        int[] reg = new int[2];
+        h.runAfterDelay(200, () -> f.setting = 3);
+        h.runAfterDelay(210, () -> power(h, rear, true));
+        h.runAfterDelay(212, () -> {
+            power(h, rear, false);
+            reg[0] = f.count & 255;
+        });
+        h.runAfterDelay(225, () -> power(h, rear, true));
+        h.runAfterDelay(227, () -> {
+            power(h, rear, false);
+            reg[1] = f.count & 255;
+        });
+        h.runAfterDelay(301, () -> {
+            java.util.Set<Integer> rv = new java.util.HashSet<>();
+            for (int k = 1; k <= 200; k++) rv.add(rung[k]);
+            h.assertTrue(rv.size() >= 3, "the rungler wanders over several levels, saw " + rv);
+            java.util.Set<Integer> widths = new java.util.HashSet<>();
+            for (int u : rises(main, 1, 190)) widths.add(width(main, u, 200));
+            h.assertTrue(widths.size() >= 2, "the rungler bends oscillator A's speed, widths " + widths);
+            for (int k = 213; k <= 224; k++) h.assertTrue(rung[k] == rung[213], "while the back clock holds, oscillator B does not shift the register");
+            int r = reg[0];
+            h.assertTrue(reg[1] == ((r << 1 | r >> 7) & 255), "locked, one back clock turns the register by one: " + r + " then " + reg[1]);
+            h.succeed();
+        });
+    }
+
+    public static void rippleSkin(GameTestHelper h) {
+        BlockPos[] row = new BlockPos[5];
+        for (int i = 0; i < 5; i++) {
+            row[i] = h.absolutePos(new BlockPos(1 + i, 2, 3));
+            part(h, row[i], Part.RIPPLE_SKIN, FRONT);
+        }
+        BlockPos poke = row[0].relative(BACK);
+        int end = 450;
+        int[] near = trace(h, 1, end, () -> sent(h, row[0], FRONT));
+        int[] far = trace(h, 1, end, () -> sent(h, row[4], FRONT));
+        h.runAfterDelay(5, () -> power(h, poke, true));
+        h.runAfterDelay(end + 1, () -> {
+            h.assertTrue(highs(near, 1, 4) == 0 && highs(far, 1, 4) == 0, "a still skin sends nothing");
+            int peak = 0;
+            for (int k = 5; k <= 9; k++) peak = Math.max(peak, near[k]);
+            h.assertTrue(peak >= 10, "a poke lifts the poked tile, peak " + peak);
+            int arrive = -1;
+            for (int k = 6; k <= end; k++) if (far[k] > 0) { arrive = k; break; }
+            h.assertTrue(arrive > 5 && arrive < 60, "the wave reaches the far end of the row, at " + arrive);
+            h.assertTrue(near[end] == 0 && far[end] == 0, "the ripples die away");
+            h.assertTrue(sent(h, row[2], BACK) == 0, "nothing out of the back");
+            h.succeed();
+        });
+    }
+
+    public static void segmentDrip(GameTestHelper h) {
+        Direction east = Direction.EAST;
+        BlockPos s1 = h.absolutePos(new BlockPos(2, 2, 3)), s2 = s1.relative(east), s3 = s2.relative(east), gate = s1.relative(Direction.WEST);
+        Face a = part(h, s1, Part.SEGMENT_DRIP, east), b = part(h, s2, Part.SEGMENT_DRIP, east), c = part(h, s3, Part.SEGMENT_DRIP, east);
+        a.setting = 0;
+        b.setting = 4;
+        c.setting = 6;
+        a.delay = b.delay = c.delay = 1;
+        CircuitTimings ct = CircuitTimings.of(h.getLevel());
+        int d = ct.segmentTicks[0], top = ct.segmentLevels[0], step = ct.segmentLevels[1];
+        h.assertTrue(d >= 8 && top > step && step > 0, "this check expects a first segment time of 8+ ticks and a step level below the ramp top");
+        int end = 10 + 3 * d + 30;
+        int[] lv = trace(h, 1, end + 3 * d, () -> sent(h, s3, east));
+        int[] head = trace(h, 1, end, () -> sent(h, s1, Direction.NORTH));
+        int[] mid = trace(h, 1, end, () -> sent(h, s2, Direction.SOUTH));
+        h.runAfterDelay(10, () -> power(h, gate, true));
+        h.runAfterDelay(12, () -> power(h, gate, false));
+        h.runAfterDelay(end, () -> power(h, gate, true));
+        h.runAfterDelay(end + 3 * d, () -> {
+            h.assertTrue(highs(lv, 1, 9) == 0, "nothing runs before the gate");
+            int midRamp = lv[10 + d / 2];
+            h.assertTrue(midRamp > 0 && midRamp < top, "half way through the first segment the level is part way up, got " + midRamp);
+            h.assertTrue(lv[10 + d + d / 2] == top, "the hold segment keeps " + top + ", got " + lv[10 + d + d / 2]);
+            h.assertTrue(lv[10 + 2 * d + d / 2] == step, "the step segment jumps to " + step + ", got " + lv[10 + 2 * d + d / 2]);
+            h.assertTrue(lv[end - 1] == step, "with the gate gone the chain stops and keeps its last level, got " + lv[end - 1]);
+            h.assertTrue(!rises(head, 10 + d - 2, 10 + d + 3).isEmpty(), "the first segment sends an end pulse out of its side");
+            h.assertTrue(!rises(mid, 10 + 2 * d - 2, 10 + 2 * d + 3).isEmpty(), "the second segment sends its end pulse in turn");
+            int peak = 0;
+            for (int k = end + 1; k < end + 3 * d; k++) peak = Math.max(peak, lv[k]);
+            h.assertTrue(peak == top, "a new gate runs the chain again, peak " + peak);
+            h.succeed();
         });
     }
 }
