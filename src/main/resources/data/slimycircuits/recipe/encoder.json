@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "minecraft:stone",
+    "minecraft:slime_ball",
+    "minecraft:redstone_torch",
+    "minecraft:redstone_torch",
+    "minecraft:redstone_torch",
+    "slimycircuits:redstone_paste"
+  ],
+  "result": {
+    "id": "slimycircuits:encoder",
+    "count": 1
+  }
+}

@@ -58,6 +58,18 @@ public final class SlimyCircuits {
             () -> new BlockEntityType<>(HoldSwitchEntity::new, HOLD_SWITCH.get()));
     public static final DeferredItem<net.minecraft.world.item.BlockItem> HOLD_SWITCH_ITEM = ITEMS.registerSimpleBlockItem(HOLD_SWITCH);
 
+    public static final DeferredBlock<MixBlock> MIX_BLOCK = BLOCKS.registerBlock("mix_block", MixBlock::new,
+            p -> p.strength(0.5F).isRedstoneConductor((st, lv, ps) -> false));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MixBlockEntity>> MIX_BLOCK_BE = BE_TYPES.register("mix_block",
+            () -> new BlockEntityType<>(MixBlockEntity::new, MIX_BLOCK.get()));
+    public static final DeferredItem<net.minecraft.world.item.BlockItem> MIX_BLOCK_ITEM = ITEMS.registerSimpleBlockItem(MIX_BLOCK);
+
+    public static final DeferredBlock<GaltonBlock> GALTON = BLOCKS.registerBlock("galton_gel", GaltonBlock::new,
+            p -> p.strength(0.5F).isRedstoneConductor((st, lv, ps) -> false));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<GaltonBlockEntity>> GALTON_BE = BE_TYPES.register("galton_gel",
+            () -> new BlockEntityType<>(GaltonBlockEntity::new, GALTON.get()));
+    public static final DeferredItem<net.minecraft.world.item.BlockItem> GALTON_ITEM = ITEMS.registerSimpleBlockItem(GALTON);
+
     public static final DeferredItem<CircuitItem> PASTE = ITEMS.registerItem("redstone_paste", p -> new CircuitItem(CircuitItem.PASTE, 0, p));
     public static final DeferredItem<CircuitItem> REPEATER = ITEMS.registerItem("sticky_repeater", p -> new CircuitItem(CircuitItem.REPEATER, 0, p));
     public static final DeferredItem<CircuitItem> COMPARATOR = ITEMS.registerItem("sticky_comparator", p -> new CircuitItem(CircuitItem.COMPARATOR, 0, p));
@@ -78,6 +90,8 @@ public final class SlimyCircuits {
                 out.accept(COMPARATOR.get());
                 for (DeferredItem<CircuitItem> p : PARTS) out.accept(p.get());
                 out.accept(HOLD_SWITCH_ITEM.get());
+                out.accept(MIX_BLOCK_ITEM.get());
+                out.accept(GALTON_ITEM.get());
             }).build());
 
     public SlimyCircuits(IEventBus bus) {

@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "north": "slimycircuits:block/mix_block_grid",
+    "east": "slimycircuits:block/mix_block_in",
+    "west": "slimycircuits:block/mix_block_in",
+    "south": "slimycircuits:block/mix_block_in",
+    "up": "slimycircuits:block/mix_block_out",
+    "down": "slimycircuits:block/mix_block_out",
+    "particle": "slimycircuits:block/mix_block_grid"
+  }
+}

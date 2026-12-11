@@ -393,6 +393,10 @@ public final class Interact {
             f.setD(0, f.getD(0) + Living.OOZE_NUDGE);
             be.setChanged();
             return true;
+        } else if (f.kind == Face.PART && pl.isShiftKeyDown() && f.partType() == Part.SEGMENT_DRIP) {
+            // Sneak-use steps the segment's time; plain use picks ramp, hold or step.
+            f.delay = f.delay % 4 + 1;
+            changed = true;
         } else if (f.kind == Face.PART && f.partType().hasSetting()) {
             int choices = CircuitTimings.of(level).settingCount(f.partType());
             f.setting = (Math.floorMod(f.setting, choices) + 1) % choices;

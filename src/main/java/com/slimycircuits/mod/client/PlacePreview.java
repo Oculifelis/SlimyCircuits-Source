@@ -32,7 +32,7 @@ public final class PlacePreview {
     @SubscribeEvent
     public static void submit(SubmitCustomGeometryEvent e) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null) return;
+        if (mc.player == null || mc.level == null || mc.gui.hud.isHidden()) return;
         if (!(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return;
         ItemStack stack = mc.player.getMainHandItem();
         if (!(stack.getItem() instanceof CircuitItem)) stack = mc.player.getItemInHand(InteractionHand.OFF_HAND);

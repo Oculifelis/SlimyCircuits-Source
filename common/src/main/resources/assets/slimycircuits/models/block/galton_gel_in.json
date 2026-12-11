@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "north": "slimycircuits:block/galton_gel_pegs_off",
+    "south": "slimycircuits:block/galton_gel_in_on",
+    "east": "slimycircuits:block/galton_gel_near_on",
+    "west": "slimycircuits:block/galton_gel_near_on",
+    "up": "slimycircuits:block/galton_gel_far_off",
+    "down": "slimycircuits:block/galton_gel_far_off",
+    "particle": "slimycircuits:block/galton_gel_pegs_off"
+  }
+}
