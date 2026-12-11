@@ -4,7 +4,11 @@ import com.slimycircuits.core.CircuitBE;
 import com.slimycircuits.core.Circuits;
 import com.slimycircuits.core.Face;
 import com.slimycircuits.core.Part;
+import com.slimycircuits.mod.GaltonBlock;
+import com.slimycircuits.mod.GaltonBlockEntity;
 import com.slimycircuits.mod.HoldSwitchBlock;
+import com.slimycircuits.mod.MixBlock;
+import com.slimycircuits.mod.MixBlockEntity;
 import com.slimycircuits.mod.SlimyCircuits;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -67,6 +71,68 @@ public final class NlcSaveChecks {
                     h.succeed();
                 });
             });
+        });
+    }
+
+    public static void mixBlock(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos pos = h.absolutePos(new BlockPos(3, 2, 3));
+        Direction front = Direction.NORTH;
+        level.setBlock(pos, SlimyCircuits.MIX_BLOCK.get().defaultBlockState().setValue(MixBlock.FACING, front), 3);
+        level.setBlock(pos.relative(MixBlock.inputSide(front, 0)), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        h.runAfterDelay(2, () -> {
+            h.assertTrue(level.getSignal(pos, Direction.DOWN) == 15, "the left input reaches the top by default");
+            h.assertTrue(level.getSignal(pos, front.getOpposite()) == 0, "and not the front");
+            MixBlockEntity be = (MixBlockEntity) level.getBlockEntity(pos);
+            be.state.set(1, 0, 50);
+            be.setChanged();
+            h.runAfterDelay(2, () -> {
+                h.assertTrue(level.getSignal(pos, front.getOpposite()) == 8, "a 50% crosspoint sends half to the front");
+                int[] cell = MixBlock.cell(front, pos, front, new net.minecraft.world.phys.Vec3(pos.getX() + 0.9, pos.getY() + 0.5, pos.getZ()));
+                h.assertTrue(cell != null && cell[0] == 1 && cell[1] == 0, "the middle-row cell on the viewer's left is left to front");
+                h.succeed();
+            });
+        });
+    }
+
+    public static void galtonGel(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos pos = h.absolutePos(new BlockPos(3, 2, 3));
+        Direction front = Direction.NORTH;
+        level.setBlock(pos, SlimyCircuits.GALTON.get().defaultBlockState().setValue(GaltonBlock.FACING, front), 3);
+        GaltonBlockEntity be = (GaltonBlockEntity) level.getBlockEntity(pos);
+        be.board.rowsSetting = 1;
+        BlockPos in = pos.relative(front.getOpposite());
+        Direction[] outs = {front, front.getClockWise(), front.getCounterClockWise(), Direction.UP, Direction.DOWN};
+        int drops = 40;
+        int[] seen = new int[outs.length];
+        for (int i = 0; i < drops; i++) {
+            int at = 4 + 8 * i;
+            h.runAfterDelay(at, () -> level.setBlock(in, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3));
+            h.runAfterDelay(at + 2, () -> {
+                level.setBlock(in, Blocks.AIR.defaultBlockState(), 3);
+                int lit = 0;
+                for (int k = 0; k < outs.length; k++) {
+                    int v = NlcChecks.sent(h, pos, outs[k]);
+                    h.assertTrue(v == 0 || v == 15, "outputs are on or off");
+                    if (v > 0) {
+                        lit++;
+                        seen[k]++;
+                    }
+                }
+                h.assertTrue(lit == 1, "each ball lands in exactly one bin, lit " + lit);
+                h.assertTrue(NlcChecks.sent(h, pos, front.getOpposite()) == 0, "nothing out of the back");
+            });
+            h.runAfterDelay(at + 7, () -> {
+                for (Direction d : outs) h.assertTrue(NlcChecks.sent(h, pos, d) == 0, "the bin goes dark before the next ball");
+            });
+        }
+        h.runAfterDelay(8 * drops + 8, () -> {
+            int bins = 0;
+            for (int n : seen) if (n > 0) bins++;
+            h.assertTrue(bins >= 3, "40 balls spread over at least 3 bins, counts " + java.util.Arrays.toString(seen));
+            h.assertTrue(seen[0] >= seen[3] && seen[0] >= seen[4], "the centre catches at least as many as each far bin, counts " + java.util.Arrays.toString(seen));
+            h.succeed();
         });
     }
 }

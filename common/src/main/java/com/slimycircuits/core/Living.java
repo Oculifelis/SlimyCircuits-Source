@@ -148,4 +148,358 @@ public final class Living {
     public static int veinLevel(int in, double gain) {
         return Math.max(0, Math.min(15, (int) Math.round(in * gain)));
     }
+
+    // ---- Beat Mixer ----
+
+    /**
+     * Level from two four-bit beat counters. Bit i of a counter is its clock divided by 2^(i+1); each bit where the
+     * two counters differ adds its weight.
+     */
+    public static int beatMix(int countA, int countB, int[] weights) {
+        int x = (countA ^ countB) & 15, sum = 0;
+        for (int i = 0; i < 4; i++) if ((x >> i & 1) != 0) sum += weights[Math.min(i, weights.length - 1)];
+        return Math.max(0, Math.min(15, sum));
+    }
+
+    // ---- Beat Follower: a lagging phase-locked loop ----
+
+    /**
+     * Phase and period after a beat arrives {@code interval} ticks after the one before. The period moves part of the
+     * way toward the interval and the phase part of the way back toward the start of a cycle, so the loop lags behind
+     * and overshoots when the beat jumps.
+     */
+    public static double[] follow(double phase, double period, long interval, int lockPercent, int phasePercent, int maxTicks) {
+        if (interval > 0 && interval <= maxTicks) period += (interval - period) * lockPercent / 100.0;
+        period = Math.max(2, Math.min(maxTicks, period));
+        if (!Double.isFinite(phase)) phase = 0;
+        double err = phase > period / 2 ? phase - period : phase;
+        phase -= err * phasePercent / 100.0;
+        phase = ((phase % period) + period) % period;
+        return new double[] {phase, period};
+    }
+
+    /** Outputs as bits: 1 the beat, 2 double time, 4 half time. {@code odd} is true on every second cycle. */
+    public static int followerBits(double phase, double period, boolean odd) {
+        int bits = 0;
+        if (phase < period / 2) bits |= 1;
+        if (phase % (period / 2) < period / 4) bits |= 2;
+        if (!odd) bits |= 4;
+        return bits;
+    }
+
+    // ---- Boing Gel: a struck, damped ring around the middle level ----
+
+    /** Below this the ring has died out and the output rests at 0. */
+    public static final double BOING_QUIET = 1 / 15.0;
+
+    public static int boingLevel(double amp, double phaseDegrees) {
+        if (!(amp >= BOING_QUIET)) return 0;
+        double v = 7.5 + 7.5 * Math.min(1, amp) * Math.cos(Math.toRadians(phaseDegrees));
+        return Math.max(0, Math.min(15, (int) Math.round(v)));
+    }
+
+    /** Pitch of the strike sound: a weak strike sounds low, a full one high. */
+    public static float boingPitch(int strength, int lowPercent, int highPercent) {
+        int s = Math.max(0, Math.min(15, strength));
+        return (lowPercent + (highPercent - lowPercent) * s / 15f) / 100f;
+    }
+
+    // ---- Switchable Gate ----
+
+    /** Operation names a pack may list, in their built-in order. */
+    public static final String[] GATE_OPS = {"and", "or", "xor", "nand", "nor", "xnor", "a_greater", "a_equal"};
+
+    public static int gateOpIndex(String name) {
+        for (int i = 0; i < GATE_OPS.length; i++) if (GATE_OPS[i].equals(name)) return i;
+        return -1;
+    }
+
+    /** Which of {@code count} operations a selector strength picks: the 0-15 range split into equal bands. */
+    public static int gateBand(int selector, int count) {
+        int s = Math.max(0, Math.min(15, selector));
+        return Math.min(count - 1, s * count / 16);
+    }
+
+    /** One operation on strengths A and B. The logic operations count any signal as on; the two comparisons use the levels. */
+    public static boolean gateOp(int op, int a, int b) {
+        boolean x = a > 0, y = b > 0;
+        return switch (op) {
+            case 0 -> x && y;
+            case 1 -> x || y;
+            case 2 -> x ^ y;
+            case 3 -> !(x && y);
+            case 4 -> !(x || y);
+            case 5 -> x == y;
+            case 6 -> a > b;
+            default -> a == b;
+        };
+    }
+
+    // ---- Host parts: Encoder, Analog Math Part, Echo Blob, Split Gel, Light Sensor Part ----
+
+    /** Three on/off inputs as a 0-7 level: left counts 1, back 2, right 4. */
+    public static int encode(int left, int back, int right) {
+        return (left > 0 ? 1 : 0) | (back > 0 ? 2 : 0) | (right > 0 ? 4 : 0);
+    }
+
+    /** One glide step: move a level one step toward the target. */
+    public static int glide(int current, int target) {
+        return current < target ? current + 1 : current > target ? current - 1 : current;
+    }
+
+    /** Operation names the Analog Math Part may use, by pack name. */
+    public static final String[] ANALOG_OPS = {"add", "subtract", "multiply", "max", "min"};
+
+    public static int analogOpIndex(String name) {
+        for (int i = 0; i < ANALOG_OPS.length; i++) if (ANALOG_OPS[i].equals(name)) return i;
+        return -1;
+    }
+
+    /** One operation on strengths A and B, kept within 0-15. Multiply treats 15 as one whole. */
+    public static int analogOp(int op, int a, int b) {
+        int v = switch (op) {
+            case 0 -> a + b;
+            case 1 -> a - b;
+            case 2 -> (a * b + 7) / 15;
+            case 3 -> Math.max(a, b);
+            default -> Math.min(a, b);
+        };
+        return Math.max(0, Math.min(15, v));
+    }
+
+    /** Analog Math Part output by mode: 0 the operation, 1 fifteen minus the operation, 2 A cut to 0 while B is at or above {@code cut}. */
+    public static int analogMath(int mode, int op, int a, int b, int cut) {
+        return switch (mode) {
+            case 1 -> 15 - analogOp(op, a, b);
+            case 2 -> b >= cut ? 0 : Math.max(0, Math.min(15, a));
+            default -> analogOp(op, a, b);
+        };
+    }
+
+    /** Slots in the Echo Blob's rolling buffer, so the longest delay is one less. */
+    public static final int ECHO_SLOTS = 64;
+
+    /** Delay in ticks: the pack base plus {@code stretch} ticks per level at the side input, within 1..63. */
+    public static int echoDelay(int base, int stretch, int side) {
+        return Math.max(1, Math.min(ECHO_SLOTS - 1, base + stretch * Math.max(0, Math.min(15, side))));
+    }
+
+    /** Level stored in the rolling buffer, eight 4-bit levels packed in each int. */
+    public static int echoGet(int[] buf, int slot) {
+        int i = Math.floorMod(slot, ECHO_SLOTS);
+        return buf[i >> 3] >>> ((i & 7) * 4) & 15;
+    }
+
+    public static void echoPut(int[] buf, int slot, int v) {
+        int i = Math.floorMod(slot, ECHO_SLOTS), sh = (i & 7) * 4;
+        buf[i >> 3] = (buf[i >> 3] & ~(15 << sh)) | (Math.max(0, Math.min(15, v)) << sh);
+    }
+
+    /**
+     * Level written into the buffer this tick. Mode 0 stores the input only, so it comes back once. Mode 1 adds the echo
+     * back at {@code feedbackPercent}, rounded down, so repeats fade out. Mode 2 boosts the echo by {@code gainPercent} and
+     * folds anything above {@code clip} back down, so the loop rings on in a rough, changing pattern.
+     */
+    public static int echoWrite(int mode, int in, int delayed, int feedbackPercent, int gainPercent, int clip) {
+        int back = switch (mode) {
+            case 1 -> delayed * feedbackPercent / 100;
+            case 2 -> {
+                int v = (delayed * gainPercent + 50) / 100;
+                yield v <= clip ? v : Math.max(0, 2 * clip - v);
+            }
+            default -> 0;
+        };
+        return Math.max(0, Math.min(15, Math.max(in, back)));
+    }
+
+    /** Split Gel output: the input, or fifteen minus it when inverted, scaled by {@code percent} and rounded. */
+    public static int split(int in, int percent, boolean invert) {
+        int v = Math.max(0, Math.min(15, in));
+        if (invert) v = 15 - v;
+        return (v * percent + 50) / 100;
+    }
+
+    /** Vactrol smoothing: rise one level per {@code riseTicks}, sink one level per {@code fallTicks}. */
+    public static double vactrol(double v, int target, int riseTicks, int fallTicks) {
+        if (target > v) return Math.min(target, v + 1.0 / Math.max(1, riseTicks));
+        if (target < v) return Math.max(target, v - 1.0 / Math.max(1, fallTicks));
+        return v;
+    }
+
+    // ---- Wild parts ----
+
+    /** Rate Gel: leaky count of how far the input moved, one unit per full swing, forgetting over {@code window} ticks. */
+    public static double rate(double acc, int delta, int window) {
+        double a = Double.isFinite(acc) ? acc : 0;
+        return a * (1 - 1.0 / Math.max(1, window)) + Math.abs(delta) / 15.0;
+    }
+
+    public static int rateLevel(double acc) {
+        return (int) Math.max(0, Math.min(15, Math.round(acc)));
+    }
+
+    /** Drip Oscillator period in ticks: {@code slow} at level 0, {@code fast} at 15, the same ratio for every step between. */
+    public static double dripPeriod(int level, int slow, int fast) {
+        int l = Math.max(0, Math.min(15, level));
+        return slow * Math.pow((double) fast / slow, l / 15.0);
+    }
+
+    /** Drip ramp level 0-15 for a phase in [0, 1). */
+    public static int dripRamp(double phase) {
+        return Math.max(0, Math.min(15, (int) Math.floor(phase * 16)));
+    }
+
+    /** Ticks a Bounce Blob pulse lasts. */
+    public static final int BOUNCE_PULSE = 2;
+    public static final int BOUNCE_MIN_GAP = 4;
+
+    /** Gap after bounce {@code k}: the first gap shrunk by the bounce ratio each time, never under four ticks. */
+    public static int bounceGap(int k, int percent, int firstGap) {
+        return Math.max(BOUNCE_MIN_GAP, (int) Math.round(firstGap * Math.pow(percent / 100.0, k)));
+    }
+
+    /** Strength of bounce {@code k} of {@code count}; reverse plays the strengths backwards so the strong hit comes last. */
+    public static int bounceStrength(int k, int count, int percent, boolean reverse) {
+        int i = reverse ? count - 1 - k : k;
+        return Math.max(1, Math.min(15, (int) Math.round(15 * Math.pow(percent / 100.0, i))));
+    }
+
+    /**
+     * Bounce Blob outputs {@code elapsed} ticks after a trigger: {front level, end pulse 0 or 15, 1 while still running}.
+     * Gaps always shrink; reverse only turns the strengths around.
+     */
+    public static int[] bounceAt(long elapsed, int count, int percent, int firstGap, boolean reverse) {
+        long t = 0;
+        for (int k = 0; k < count; k++) {
+            if (elapsed >= t && elapsed < t + BOUNCE_PULSE) return new int[] {bounceStrength(k, count, percent, reverse), 0, 1};
+            if (k < count - 1) t += bounceGap(k, percent, firstGap);
+        }
+        long end = t + BOUNCE_PULSE;
+        if (elapsed < end) return new int[] {0, 0, 1};
+        if (elapsed < end + BOUNCE_PULSE) return new int[] {0, 15, 1};
+        return new int[] {0, 0, 0};
+    }
+
+    /**
+     * Firefly Gel nudge when a neighbour flashes. Past half way the phase jumps ahead by {@code couplingPercent} of
+     * itself; before half way it falls back by the same share, toward the flash just seen. Pushing both ways keeps two
+     * fireflies from settling half a cycle apart.
+     */
+    public static double fireflyNudge(double phase, int couplingPercent) {
+        double k = phase * couplingPercent / 100.0;
+        return Math.max(0, phase >= 0.5 ? phase + k : phase - k);
+    }
+
+    /** Start phase in [0, 1) from a position hash, so a fresh patch starts out of step. */
+    public static double fireflySeed(int hash) {
+        int h = hash * 0x9E3779B1;
+        h ^= h >>> 15;
+        return (h & 0xFFFF) / 65536.0;
+    }
+
+    /** Gloop Hunt model constants (prey birth, predation, predator growth, predator death). */
+    public static final double GLOOP_A = 2 / 3.0, GLOOP_B = 4 / 3.0, GLOOP_D = 1, GLOOP_G = 1;
+    /** Model time of one loop at the starting size. */
+    public static final double GLOOP_LOOP = 7.85;
+    public static final double GLOOP_PREY0 = 2, GLOOP_PRED0 = 0.5, GLOOP_FLOOR = 0.01;
+    /** Populations shown as level 15. */
+    public static final double GLOOP_PREY_FULL = 3, GLOOP_PRED_FULL = 1.5;
+
+    public static double gloopDt(int cycleSeconds) {
+        return GLOOP_LOOP / (Math.max(1, cycleSeconds) * 20.0);
+    }
+
+    /** One Lotka-Volterra step (fourth-order Runge-Kutta) of {prey, predator}. */
+    public static void gloopStep(double[] v, double dt) {
+        double x = v[0], y = v[1];
+        double[] k1 = gloopRate(x, y);
+        double[] k2 = gloopRate(x + dt / 2 * k1[0], y + dt / 2 * k1[1]);
+        double[] k3 = gloopRate(x + dt / 2 * k2[0], y + dt / 2 * k2[1]);
+        double[] k4 = gloopRate(x + dt * k3[0], y + dt * k3[1]);
+        v[0] = Math.max(GLOOP_FLOOR, x + dt / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]));
+        v[1] = Math.max(GLOOP_FLOOR, y + dt / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]));
+    }
+
+    private static double[] gloopRate(double x, double y) {
+        return new double[] {GLOOP_A * x - GLOOP_B * x * y, GLOOP_D * x * y - GLOOP_G * y};
+    }
+
+    public static int gloopLevel(double v, double full) {
+        return (int) Math.max(0, Math.min(15, Math.round(15 * v / full)));
+    }
+
+    /** Benjo Blob rungler value 0-7: the top three bits of the register. */
+    public static int rungler(int reg) {
+        return reg >> 5 & 7;
+    }
+
+    /** Benjo oscillator period: the rungler pushes A slower and B faster (sign +1) or the other way (sign -1). */
+    public static double benjoPeriod(int baseTicks, int rungler, int modPercent, int sign) {
+        double u = (rungler - 3.5) / 3.5 * modPercent / 100.0;
+        return Math.max(2, baseTicks * Math.pow(2, sign * u));
+    }
+
+    /** Benjo register step for tap setting 0 loop, 1 plain, 2 mutate, 3 lock; {@code a} is oscillator A's level. */
+    public static int benjoShift(int reg, boolean a, int tap) {
+        boolean top = (reg >> 7 & 1) != 0;
+        return switch (tap) {
+            case 0 -> shift(reg, a ^ top, false, false);
+            case 2 -> shift(reg, a, true, false);
+            case 3 -> shift(reg, a, false, true);
+            default -> shift(reg, a, false, false);
+        };
+    }
+
+    /** Snap Gel: the allowed level nearest the input; a tie goes up. */
+    public static int snap(int in, int[] set) {
+        int v = Math.max(0, Math.min(15, in)), best = -1;
+        for (int l : set) {
+            if (best < 0 || Math.abs(l - v) < Math.abs(best - v) || (Math.abs(l - v) == Math.abs(best - v) && l > best)) best = l;
+        }
+        return best < 0 ? v : best;
+    }
+
+    /** Crush set: {@code n} levels spread evenly from 0 to 15. */
+    public static int[] crushSet(int n) {
+        int k = Math.max(2, Math.min(16, n));
+        int[] set = new int[k];
+        for (int i = 0; i < k; i++) set[i] = (int) Math.round(i * 15.0 / (k - 1));
+        return set;
+    }
+
+    /** Segment Drip level {@code t} ticks into a segment of {@code dur}: kind 0 ramp, 1 hold, 2 step. */
+    public static int segmentLevel(int kind, int from, int target, long t, int dur) {
+        return switch (kind) {
+            case 0 -> (int) Math.round(from + (target - from) * Math.min(1.0, (double) t / Math.max(1, dur)));
+            case 1 -> from;
+            default -> target;
+        };
+    }
+
+    /** Ripple Skin height after one step: wave pull from the neighbour sum, then damping. */
+    public static double ripple(double u, double prev, double neighbourSum, int neighbours, int speedPercent, int dampPercent) {
+        double lap = neighbourSum - neighbours * u;
+        double next = (2 * u - prev + speedPercent / 100.0 * lap) * dampPercent / 100.0;
+        if (!Double.isFinite(next)) return 0;
+        return Math.max(-1, Math.min(1, next));
+    }
+
+    public static int rippleLevel(double u) {
+        return (int) Math.max(0, Math.min(15, Math.round(Math.abs(u) * 15)));
+    }
+
+    /** Galton Gel random walk: the output bin -2..2 for {@code rights} right turns over {@code rows} peg rows. */
+    public static int galtonBin(int rights, int rows) {
+        double d = (2.0 * rights - rows) / 2.0;
+        return (int) Math.max(-2, Math.min(2, Math.signum(d) * Math.round(Math.abs(d))));
+    }
+
+    /** One xorshift step; never returns zero for a non-zero state. */
+    public static int xorshift(int x) {
+        if (x == 0) x = 0x2545F491;
+        x ^= x << 13;
+        x ^= x >>> 17;
+        x ^= x << 5;
+        return x;
+    }
 }

@@ -47,5 +47,157 @@
   "vein_start_percent": 30,
   "vein_grow_seconds": 30,
   "vein_shrink_seconds": 30,
-  "lichen_max_tiles": 1024
+  "lichen_max_tiles": 1024,
+  "beat_mixer_weights": [
+    1,
+    2,
+    4,
+    8
+  ],
+  "follower_start_ticks": 20,
+  "follower_max_ticks": 400,
+  "follower_lock_percent": 35,
+  "follower_phase_percent": 50,
+  "boing_decay_percent": [
+    60,
+    80,
+    90,
+    100
+  ],
+  "boing_step_degrees": 180,
+  "boing_pitch_low_percent": 50,
+  "boing_pitch_high_percent": 200,
+  "switchable_gate_ops": [
+    "and",
+    "or",
+    "xor",
+    "nand",
+    "nor",
+    "xnor",
+    "a_greater",
+    "a_equal"
+  ],
+  "mix_weights_percent": [
+    0,
+    25,
+    50,
+    100,
+    -100
+  ],
+  "encoder_clock_ticks": 20,
+  "encoder_glide_ticks": 4,
+  "analog_math_op": "add",
+  "analog_math_cut_level": 8,
+  "echo_delay_ticks": 10,
+  "echo_stretch_ticks": 2,
+  "echo_feedback_percent": 60,
+  "echo_distort_gain_percent": 150,
+  "echo_distort_clip": 12,
+  "split_percent": 50,
+  "light_sensor_range": 2,
+  "light_sensor_rise_ticks": 2,
+  "light_sensor_fall_ticks": 20,
+  "ripple_step_ticks": 2,
+  "ripple_speed_percent": 50,
+  "ripple_damping_percent": 96,
+  "ripple_max_tiles": 256,
+  "bounce_blob_bounces": [
+    4,
+    6,
+    8
+  ],
+  "bounce_blob_percent": 72,
+  "bounce_blob_first_gap_ticks": 16,
+  "firefly_period_ticks": [
+    40,
+    80,
+    160,
+    80
+  ],
+  "firefly_coupling_percent": [
+    15,
+    15,
+    15,
+    4
+  ],
+  "firefly_flash_ticks": 4,
+  "gloop_cycle_seconds": 20,
+  "gloop_food_percent": 50,
+  "gloop_cull_percent": 50,
+  "benjo_a_ticks": 6,
+  "benjo_b_ticks": 17,
+  "benjo_mod_percent": 100,
+  "benjo_clock_hold_ticks": 40,
+  "rate_gel_window_ticks": [
+    20,
+    40,
+    100
+  ],
+  "drip_slow_ticks": 80,
+  "drip_fast_ticks": 4,
+  "drip_pulse_ticks": 2,
+  "snap_gel_sets": [
+    [
+      0,
+      2,
+      4,
+      5,
+      7,
+      9,
+      11,
+      12,
+      14
+    ],
+    [
+      0,
+      2,
+      3,
+      5,
+      7,
+      8,
+      10,
+      12,
+      14,
+      15
+    ],
+    [
+      0,
+      3,
+      6,
+      9,
+      12,
+      15
+    ],
+    [
+      0,
+      5,
+      10,
+      15
+    ]
+  ],
+  "snap_gel_crush_levels": [
+    8,
+    4,
+    2
+  ],
+  "snap_gel_free_ticks": 40,
+  "segment_drip_levels": [
+    15,
+    10,
+    5,
+    0
+  ],
+  "segment_drip_ticks": [
+    10,
+    20,
+    40,
+    80
+  ],
+  "galton_rows": [
+    2,
+    4,
+    6,
+    8
+  ],
+  "galton_pulse_ticks": 4
 }
