@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "minecraft:smooth_stone",
+    "minecraft:slime_ball",
+    "minecraft:dropper",
+    "slimycircuits:redstone_paste"
+  ],
+  "result": {
+    "id": "slimycircuits:galton_gel",
+    "count": 1
+  }
+}

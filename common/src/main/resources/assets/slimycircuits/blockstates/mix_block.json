@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "slimycircuits:block/mix_block"
+    },
+    "facing=east": {
+      "model": "slimycircuits:block/mix_block",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "slimycircuits:block/mix_block",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "slimycircuits:block/mix_block",
+      "y": 270
+    }
+  }
+}
