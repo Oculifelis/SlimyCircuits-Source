@@ -2,6 +2,7 @@ package com.slimycircuits.core;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -9,6 +10,8 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -388,6 +391,531 @@ public final class Logic {
                     if (fresh || now % 20 == 0) be.setChanged();
                 }
                 apply(level, pos, be, s, f, Living.veinLevel(fwd, n));
+            }
+            case BEAT_MIXER -> {
+                boolean a = input(level, pos, s, Dirs.side(sup, front, 1)) > 0;
+                boolean b = input(level, pos, s, Dirs.side(sup, front, -1)) > 0;
+                int ca = f.count & 15, cb = f.count >> 4 & 15;
+                if (input(level, pos, s, rear) > 0) {
+                    ca = 0;
+                    cb = 0;
+                } else {
+                    if (a && (f.aux & 1) == 0) ca = (ca + 1) & 15;
+                    if (b && (f.aux & 2) == 0) cb = (cb + 1) & 15;
+                }
+                int count = ca | cb << 4, aux = (a ? 1 : 0) | (b ? 2 : 0);
+                if (count != f.count || aux != f.aux) {
+                    f.count = count;
+                    f.aux = aux;
+                    be.setChanged();
+                }
+                apply(level, pos, be, s, f, Living.beatMix(ca, cb, CircuitTimings.of(level).beatMixerWeights));
+            }
+            case BEAT_FOLLOWER -> {
+                CircuitTimings t = CircuitTimings.of(level);
+                double phase = f.getD(0), period = f.getD(2);
+                if (!(period >= 2) || !Double.isFinite(phase)) {
+                    period = t.followerStartTicks;
+                    phase = 0;
+                }
+                period = Math.min(period, t.followerMaxTicks);
+                boolean odd = (f.count & 1) != 0;
+                boolean in = input(level, pos, s, rear) > 0;
+                boolean beat = in && (f.aux & 1) == 0;
+                if (beat) {
+                    long last = f.getL(4);
+                    double[] r = Living.follow(phase, period, last == 0 ? 0 : now - last, t.followerLockPercent, t.followerPhasePercent, t.followerMaxTicks);
+                    phase = r[0];
+                    period = r[1];
+                    f.setL(4, now);
+                } else {
+                    phase += 1;
+                    if (phase >= period) {
+                        phase -= period;
+                        odd = !odd;
+                    }
+                }
+                f.setD(0, phase);
+                f.setD(2, period);
+                f.count = odd ? 1 : 0;
+                if (in != ((f.aux & 1) != 0)) f.aux = in ? 1 : 0;
+                if (beat || now % 20 == 0) be.setChanged();
+                int bits = Living.followerBits(phase, period, odd);
+                int main = (bits & 1) != 0 ? 15 : 0;
+                int outs = Face.withOut(0, front, main);
+                outs = Face.withOut(outs, Dirs.side(sup, front, 1), (bits & 2) != 0 ? 15 : 0);
+                outs = Face.withOut(outs, Dirs.side(sup, front, -1), (bits & 4) != 0 ? 15 : 0);
+                applyOuts(level, pos, be, f, outs, main);
+            }
+            case BOING_GEL -> {
+                CircuitTimings t = CircuitTimings.of(level);
+                int in = input(level, pos, s, rear);
+                double amp = f.getD(0), phase = f.getD(2);
+                if (!Double.isFinite(amp) || !Double.isFinite(phase)) amp = phase = 0;
+                if (in > 0 && (f.aux & 1) == 0) {
+                    amp = in / 15.0;
+                    phase = 0;
+                    level.playSound(null, pos, SoundEvents.SLIME_JUMP_SMALL, SoundSource.BLOCKS, 0.4F + in * 0.04F,
+                            Living.boingPitch(in, t.boingPitchLow, t.boingPitchHigh));
+                    be.setChanged();
+                } else if (amp > 0) {
+                    // A signal at either side is a damper: it stops the ring at once.
+                    amp = sides(level, pos, s, f) > 0 ? 0 : amp * t.value(p, f.setting) / 100.0;
+                    phase = (phase + t.boingStepDegrees) % 360;
+                    if (amp < Living.BOING_QUIET) {
+                        amp = 0;
+                        be.setChanged();
+                    }
+                }
+                if ((in > 0) != ((f.aux & 1) != 0)) {
+                    f.aux = in > 0 ? 1 : 0;
+                    be.setChanged();
+                }
+                f.setD(0, amp);
+                f.setD(2, phase);
+                apply(level, pos, be, s, f, Living.boingLevel(amp, phase));
+            }
+            case SWITCHABLE_GATE -> {
+                int[] ops = CircuitTimings.of(level).gateOps;
+                int op = ops[Living.gateBand(input(level, pos, s, rear), ops.length)];
+                if (f.count != op) {
+                    f.count = op;
+                    be.sync();
+                }
+                int a = input(level, pos, s, Dirs.side(sup, front, 1));
+                int b = input(level, pos, s, Dirs.side(sup, front, -1));
+                delayed(level, pos, be, s, f, Living.gateOp(op, a, b) ? 15 : 0, GATE_DELAY, now);
+            }
+            case ENCODER -> {
+                CircuitTimings t = CircuitTimings.of(level);
+                int want = Living.encode(input(level, pos, s, Dirs.side(sup, front, 1)), input(level, pos, s, rear),
+                        input(level, pos, s, Dirs.side(sup, front, -1)));
+                if (f.setting == 0) {
+                    delayed(level, pos, be, s, f, want, GATE_DELAY, now);
+                } else {
+                    // Clocked takes the bits only on its own beat; glide walks one level at a time toward them.
+                    int period = f.setting == 1 ? t.encoderClockTicks : t.encoderGlideTicks;
+                    if (now % period == 0) {
+                        int v = f.setting == 1 ? want : Living.glide(f.power, want);
+                        if (v != f.power) be.setChanged();
+                        apply(level, pos, be, s, f, v);
+                    }
+                }
+            }
+            case ANALOG_MATH -> {
+                CircuitTimings t = CircuitTimings.of(level);
+                int a = input(level, pos, s, rear);
+                int b = input(level, pos, s, Dirs.side(sup, front, 1));
+                delayed(level, pos, be, s, f, Living.analogMath(f.setting, t.analogMathOp, a, b, t.analogMathCut), GATE_DELAY, now);
+            }
+            case ECHO_BLOB -> {
+                CircuitTimings t = CircuitTimings.of(level);
+                if (f.aux != f.setting) {
+                    // A new mode starts with an empty buffer, which is also how a ringing loop is stopped.
+                    Arrays.fill(f.extra, 0);
+                    f.aux = f.setting;
+                    f.count = 0;
+                    be.setChanged();
+                }
+                int in = input(level, pos, s, rear);
+                boolean idle = in == 0;
+                for (int i = 0; idle && i < f.extra.length; i++) idle = f.extra[i] == 0;
+                if (idle) {
+                    apply(level, pos, be, s, f, 0);
+                } else {
+                    int delay = Living.echoDelay(t.echoDelayTicks, t.echoStretchTicks, input(level, pos, s, Dirs.side(sup, front, -1)));
+                    int head = Math.floorMod(f.count, Living.ECHO_SLOTS);
+                    int back = Living.echoGet(f.extra, head - delay);
+                    Living.echoPut(f.extra, head, Living.echoWrite(f.setting, in, back, t.echoFeedbackPercent, t.echoGainPercent, t.echoClip));
+                    f.count = (head + 1) % Living.ECHO_SLOTS;
+                    be.setChanged();
+                    apply(level, pos, be, s, f, back);
+                }
+            }
+            case SPLIT_GEL -> {
+                int v = Living.split(input(level, pos, s, rear), CircuitTimings.of(level).splitPercent, f.setting == 1);
+                int outs = Face.withOut(0, front, v);
+                outs = Face.withOut(outs, Dirs.side(sup, front, 1), v);
+                outs = Face.withOut(outs, Dirs.side(sup, front, -1), v);
+                applyOuts(level, pos, be, f, outs, v);
+            }
+            case LIGHT_SENSOR -> {
+                int light = level.getMaxLocalRawBrightness(pos);
+                int out = light;
+                if (f.setting == 1) {
+                    CircuitTimings t = CircuitTimings.of(level);
+                    for (int i = 1; i <= t.lightRange; i++) {
+                        BlockPos q = pos.relative(front, i);
+                        if (!level.hasChunkAt(q)) break;
+                        light = Math.max(light, level.getMaxLocalRawBrightness(q));
+                    }
+                    double v = f.getD(0);
+                    if (!Double.isFinite(v)) v = 0;
+                    double n = Living.vactrol(v, light, t.lightRiseTicks, t.lightFallTicks);
+                    if (n != v) f.setD(0, n);
+                    out = (int) Math.round(n);
+                }
+                if (out != f.power) be.setChanged();
+                apply(level, pos, be, s, f, out);
+            }
+
+            case RATE_GEL -> {
+                int in = input(level, pos, s, rear);
+                int window = CircuitTimings.of(level).value(p, f.setting);
+                double acc = Living.rate(f.getD(0), in - (f.aux & 15), window);
+                if (acc < 1e-3) acc = 0;
+                if (acc != f.getD(0)) f.setD(0, acc);
+                int out = Living.rateLevel(acc);
+                if ((f.aux & 15) != in || out != f.power) {
+                    f.aux = in;
+                    be.setChanged();
+                }
+                apply(level, pos, be, s, f, out);
+            }
+            case DRIP_OSCILLATOR -> {
+                CircuitTimings t = CircuitTimings.of(level);
+                double phase = f.getD(0);
+                if (!Double.isFinite(phase) || phase < 0) phase = 0;
+                phase += 1 / Living.dripPeriod(input(level, pos, s, rear), t.dripSlowTicks, t.dripFastTicks);
+                if (phase >= 1) {
+                    phase -= Math.floor(phase);
+                    f.due = now + t.dripPulseTicks;
+                    be.setChanged();
+                }
+                f.setD(0, phase);
+                if (now % 20 == 0) be.setChanged();
+                int pulse = now < f.due ? 15 : 0;
+                applyOuts(level, pos, be, f, Face.withOut(Face.withOut(0, front, pulse), Dirs.side(sup, front, -1), Living.dripRamp(phase)), pulse);
+            }
+            case SNAP_GEL -> {
+                CircuitTimings t = CircuitTimings.of(level);
+                int[] set = f.setting < 4 ? t.snapSets[f.setting] : Living.crushSet(t.snapCrush[Math.min(2, f.setting - 4)]);
+                int snapped = Living.snap(input(level, pos, s, rear), set);
+                boolean clock = sides(level, pos, s, f) > 0;
+                if (clock != ((f.aux & 1) != 0)) {
+                    f.aux = clock ? 1 : 0;
+                    if (clock) {
+                        f.count = snapped;
+                        f.setL(0, now);
+                    }
+                    be.setChanged();
+                }
+                long last = f.getL(0);
+                boolean held = last != 0 && now - last < t.snapFreeTicks;
+                int out = held ? Math.min(15, f.count) : snapped;
+                if (out != f.power) be.setChanged();
+                apply(level, pos, be, s, f, out);
+            }
+            case BOUNCE_BLOB -> {
+                CircuitTimings t = CircuitTimings.of(level);
+                boolean in = input(level, pos, s, rear) > 0;
+                if (in != ((f.aux & 1) != 0)) {
+                    f.aux = in ? 1 : 0;
+                    if (in) f.setL(0, now);
+                    be.setChanged();
+                }
+                long at = f.getL(0);
+                int[] b = at == 0 ? new int[3] : Living.bounceAt(now - at, t.bounceCounts[f.setting % 3], t.bouncePercent, t.bounceFirstGap, f.setting >= 3);
+                if (at != 0 && b[2] == 0) {
+                    f.setL(0, 0);
+                    be.setChanged();
+                }
+                int outs = Face.withOut(0, front, b[0]);
+                outs = Face.withOut(outs, Dirs.side(sup, front, 1), b[1]);
+                outs = Face.withOut(outs, Dirs.side(sup, front, -1), b[1]);
+                applyOuts(level, pos, be, f, outs, b[0]);
+            }
+            case FIREFLY_GEL -> {
+                CircuitTimings t = CircuitTimings.of(level);
+                int k = Math.floorMod(f.setting, 4);
+                double phase = f.getD(0);
+                if ((f.aux & 4) == 0 || !Double.isFinite(phase)) {
+                    phase = Living.fireflySeed(pos.hashCode() * 31 + s);
+                    f.aux |= 4;
+                    be.setChanged();
+                }
+                phase += 1.0 / t.fireflyPeriods[k];
+                Direction left = Dirs.side(sup, front, 1), right = Dirs.side(sup, front, -1);
+                for (Direction d : Dirs.plane(sup)) {
+                    Face o = partAt(level, pos.relative(d), s, Part.FIREFLY_GEL);
+                    if (o != null && o.getL(2) == now - 1) phase = Living.fireflyNudge(phase, t.fireflyCoupling[k]);
+                }
+                int edges = 0;
+                for (int i = 0; i < 2; i++) {
+                    Direction d = i == 0 ? left : right;
+                    boolean on = partAt(level, pos.relative(d), s, Part.FIREFLY_GEL) == null && input(level, pos, s, d) > 0;
+                    int bit = 8 << i;
+                    if (on != ((f.aux & bit) != 0)) {
+                        f.aux ^= bit;
+                        if (on) edges++;
+                        be.setChanged();
+                    }
+                }
+                for (int i = 0; i < edges; i++) phase = Living.fireflyNudge(phase, t.fireflyCoupling[k]);
+                boolean force = input(level, pos, s, rear) > 0;
+                if (force != ((f.aux & 1) != 0)) {
+                    f.aux ^= 1;
+                    be.setChanged();
+                } else force = false;
+                if (phase >= 1 || force) {
+                    phase = 0;
+                    f.setL(2, now);
+                    f.due = now + t.fireflyFlashTicks;
+                    be.setChanged();
+                }
+                f.setD(0, phase);
+                if (now % 20 == 0) be.setChanged();
+                int flash = now < f.due ? 15 : 0;
+                int outs = Face.withOut(0, front, (int) Math.round(Math.min(1, phase) * 15));
+                outs = Face.withOut(outs, left, flash);
+                outs = Face.withOut(outs, right, flash);
+                applyOuts(level, pos, be, f, outs, flash);
+            }
+            case GLOOP_HUNT -> {
+                CircuitTimings t = CircuitTimings.of(level);
+                double[] v = {f.getD(0), f.getD(2)};
+                if ((f.aux & 4) == 0 || !Double.isFinite(v[0]) || !Double.isFinite(v[1])) {
+                    v[0] = Living.GLOOP_PREY0;
+                    v[1] = Living.GLOOP_PRED0;
+                    f.aux = 4;
+                    be.setChanged();
+                }
+                int food = input(level, pos, s, rear), cull = input(level, pos, s, Dirs.side(sup, front, 1));
+                if ((food > 0) != ((f.aux & 1) != 0)) {
+                    f.aux ^= 1;
+                    if (food > 0) v[0] += Living.GLOOP_PREY0 * food / 15.0 * t.gloopFoodPercent / 100.0;
+                    be.setChanged();
+                }
+                if ((cull > 0) != ((f.aux & 2) != 0)) {
+                    f.aux ^= 2;
+                    if (cull > 0) v[1] *= 1 - cull / 15.0 * t.gloopCullPercent / 100.0;
+                    be.setChanged();
+                }
+                Living.gloopStep(v, Living.gloopDt(t.gloopCycleSeconds));
+                f.setD(0, v[0]);
+                f.setD(2, v[1]);
+                int prey = Living.gloopLevel(v[0], Living.GLOOP_PREY_FULL);
+                int outs = Face.withOut(Face.withOut(0, front, prey), Dirs.side(sup, front, -1), Living.gloopLevel(v[1], Living.GLOOP_PRED_FULL));
+                if (outs != f.outs || now % 20 == 0) be.setChanged();
+                applyOuts(level, pos, be, f, outs, prey);
+            }
+            case BENJO_BLOB -> {
+                CircuitTimings t = CircuitTimings.of(level);
+                double pa = f.getD(0), pb = f.getD(2);
+                if (!Double.isFinite(pa) || !Double.isFinite(pb)) pa = pb = 0;
+                int reg = f.count & 255;
+                if (reg == 0 && (f.aux & 4) == 0) {
+                    reg = 0b10110010;
+                    f.aux |= 4;
+                }
+                int r = Living.rungler(reg);
+                pa += 1 / Living.benjoPeriod(t.benjoATicks, r, t.benjoModPercent, 1);
+                pb += 1 / Living.benjoPeriod(t.benjoBTicks, r, t.benjoModPercent, -1);
+                pa -= Math.floor(pa);
+                boolean wrapB = pb >= 1;
+                pb -= Math.floor(pb);
+                boolean a = pa < 0.5;
+                boolean ext = input(level, pos, s, rear) > 0;
+                boolean extEdge = ext && (f.aux & 1) == 0;
+                if (ext != ((f.aux & 1) != 0)) f.aux ^= 1;
+                long lastExt = f.getL(4);
+                boolean overridden = lastExt != 0 && now - lastExt < t.benjoHoldTicks;
+                if (extEdge) f.setL(4, now);
+                if (extEdge || (wrapB && !overridden)) {
+                    reg = Living.benjoShift(reg, a, Math.floorMod(f.setting, 4));
+                    be.setChanged();
+                }
+                if (reg != f.count) {
+                    f.count = reg;
+                    be.sync();
+                }
+                f.setD(0, pa);
+                f.setD(2, pb);
+                if (now % 20 == 0) be.setChanged();
+                int main = a ? 15 : 0;
+                int outs = Face.withOut(Face.withOut(0, front, main), Dirs.side(sup, front, -1), Living.rungler(reg) * 15 / 7);
+                applyOuts(level, pos, be, f, outs, main);
+            }
+            case RIPPLE_SKIN -> {
+                boolean poke = partAt(level, pos.relative(rear), s, Part.RIPPLE_SKIN) == null ? input(level, pos, s, rear) > 0 : false;
+                if (poke != ((f.aux & 1) != 0)) {
+                    f.aux ^= 1;
+                    if (poke) f.setD(0, input(level, pos, s, rear) / 15.0);
+                    be.setChanged();
+                }
+                CircuitTimings t = CircuitTimings.of(level);
+                if (now % t.rippleStepTicks == 0 && f.getL(4) != now) stepRipple(level, pos, s, now, t);
+                int v = Living.rippleLevel(f.getD(0));
+                applyOuts(level, pos, be, f, Face.withOut(Face.withOut(0, sup, v), front, v), v);
+            }
+            case SEGMENT_DRIP -> {
+                if (isSegmentHead(level, pos, s, f)) runSegments(level, pos, be, s, f, now, rear);
+                int lv = Math.min(15, f.count), pulse = now < f.due ? 15 : 0;
+                int outs = Face.withOut(0, front, lv);
+                outs = Face.withOut(outs, Dirs.side(sup, front, 1), pulse);
+                outs = Face.withOut(outs, Dirs.side(sup, front, -1), pulse);
+                applyOuts(level, pos, be, f, outs, lv);
+            }
+        }
+    }
+
+    /** The face on support s at q when it is the given part, else null. */
+    public static Face partAt(Level level, BlockPos q, int s, Part part) {
+        if (!level.hasChunkAt(q)) return null;
+        CircuitBE nb = Circuits.at(level, q);
+        if (nb == null) return null;
+        Face o = nb.face(s);
+        return o != null && o.kind == Face.PART && o.partType() == part ? o : null;
+    }
+
+    /** Every Ripple Skin tile joined to the one at pos on the same support, up to the pack limit. */
+    public static List<BlockPos> ripplePatch(Level level, BlockPos pos, int s, int max) {
+        List<BlockPos> found = new ArrayList<>();
+        Set<BlockPos> seen = new HashSet<>();
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        queue.add(pos);
+        seen.add(pos);
+        Direction[] plane = Dirs.plane(Dirs.D[s]);
+        while (!queue.isEmpty() && found.size() < max) {
+            BlockPos q = queue.poll();
+            found.add(q);
+            for (Direction d : plane) {
+                BlockPos n = q.relative(d);
+                if (!seen.contains(n) && partAt(level, n, s, Part.RIPPLE_SKIN) != null) {
+                    seen.add(n);
+                    queue.add(n);
+                }
+            }
+        }
+        return found;
+    }
+
+    /** Step every tile of a Ripple Skin patch at once. Edges reflect: a missing neighbour counts as the tile itself. */
+    private static void stepRipple(Level level, BlockPos pos, int s, long now, CircuitTimings t) {
+        List<BlockPos> patch = ripplePatch(level, pos, s, t.rippleMaxTiles);
+        Direction[] plane = Dirs.plane(Dirs.D[s]);
+        Face[] faces = new Face[patch.size()];
+        for (int i = 0; i < faces.length; i++) faces[i] = Circuits.at(level, patch.get(i)).face(s);
+        double[] next = new double[faces.length];
+        for (int i = 0; i < faces.length; i++) {
+            double u = faces[i].getD(0), sum = 0;
+            if (!Double.isFinite(u)) u = 0;
+            for (Direction d : plane) {
+                Face n = partAt(level, patch.get(i).relative(d), s, Part.RIPPLE_SKIN);
+                double nu = n == null ? u : n.getD(0);
+                sum += Double.isFinite(nu) ? nu : 0;
+            }
+            double prev = faces[i].getD(2);
+            next[i] = Living.ripple(u, Double.isFinite(prev) ? prev : u, sum, plane.length, t.rippleSpeedPercent, t.rippleDampPercent);
+            if (Math.abs(next[i]) < 1e-3) next[i] = 0;
+        }
+        for (int i = 0; i < faces.length; i++) {
+            Face f = faces[i];
+            double u = f.getD(0);
+            f.setD(2, Double.isFinite(u) ? u : 0);
+            f.setD(0, next[i]);
+            f.setL(4, now);
+            CircuitBE be = Circuits.at(level, patch.get(i));
+            int v = Living.rippleLevel(next[i]);
+            Direction sup = Dirs.D[s], front = Dirs.D[f.facing];
+            applyOuts(level, patch.get(i), be, f, Face.withOut(Face.withOut(0, sup, v), front, v), v);
+            be.setChanged();
+        }
+    }
+
+    /** The segment that the one at pos feeds: the Segment Drip in front of it, unless that one points straight back. */
+    private static BlockPos nextSegment(Level level, BlockPos pos, int s, Face f) {
+        Direction front = Dirs.D[f.facing];
+        BlockPos q = pos.relative(front);
+        Face o = partAt(level, q, s, Part.SEGMENT_DRIP);
+        return o == null || Dirs.D[o.facing] == front.getOpposite() ? null : q;
+    }
+
+    /** A chain starts at a segment that no other segment feeds. */
+    private static boolean isSegmentHead(Level level, BlockPos pos, int s, Face f) {
+        for (Direction d : Dirs.plane(Dirs.D[s])) {
+            BlockPos q = pos.relative(d);
+            Face o = partAt(level, q, s, Part.SEGMENT_DRIP);
+            if (o != null && pos.equals(nextSegment(level, q, s, o))) return false;
+        }
+        return true;
+    }
+
+    public static final int SEGMENT_MAX = 16;
+
+    /** The chain from its head, in order, up to {@link #SEGMENT_MAX} segments. */
+    public static List<BlockPos> segmentChain(Level level, BlockPos head, int s) {
+        List<BlockPos> chain = new ArrayList<>();
+        BlockPos q = head;
+        while (q != null && chain.size() < SEGMENT_MAX && !chain.contains(q)) {
+            chain.add(q);
+            q = nextSegment(level, q, s, Circuits.at(level, q).face(s));
+        }
+        return chain;
+    }
+
+    /**
+     * The head runs the program. A rising gate on its back starts the chain; each segment in turn ramps, holds or
+     * steps for its own time and sends an end pulse out of its sides. A gate still on at the end starts it again.
+     * Every segment's front carries the chain level, which stays at the last level when the chain stops.
+     */
+    private static void runSegments(Level level, BlockPos pos, CircuitBE be, int s, Face f, long now, Direction rear) {
+        CircuitTimings t = CircuitTimings.of(level);
+        boolean gate = input(level, pos, s, rear) > 0;
+        boolean rising = gate && (f.aux & 1) == 0;
+        if (gate != ((f.aux & 1) != 0)) {
+            f.aux ^= 1;
+            be.setChanged();
+        }
+        if (rising) {
+            f.aux |= 2;
+            f.setL(4, now);
+            be.setChanged();
+        }
+        if ((f.aux & 2) == 0) return;
+        List<BlockPos> chain = segmentChain(level, pos, s);
+        long e = now - f.getL(4);
+        int from = (f.aux & 4) != 0 ? f.extra[7] & 15 : 0;
+        if (rising) {
+            from = 0;
+            f.aux &= ~4;
+        }
+        int lv = from;
+        long acc = 0;
+        boolean done = true;
+        for (int i = 0; i < chain.size(); i++) {
+            Face seg = Circuits.at(level, chain.get(i)).face(s);
+            int dur = t.segmentTicks[Math.max(0, Math.min(3, seg.delay - 1))];
+            int st = seg.setting;
+            int kind = st < 4 ? 0 : st == 4 ? 1 : 2;
+            int target = st < 4 ? t.segmentLevels[st] : st > 4 ? t.segmentLevels[Math.min(3, st - 5)] : lv;
+            if (e < acc + dur) {
+                lv = Living.segmentLevel(kind, lv, target, e - acc, dur);
+                done = false;
+                break;
+            }
+            lv = kind == 1 ? lv : target;
+            acc += dur;
+            if (e == acc) {
+                CircuitBE sb = Circuits.at(level, chain.get(i));
+                seg.due = now + PULSE_LEN;
+                sb.setChanged();
+            }
+        }
+        if (done) {
+            if (gate) {
+                f.setL(4, now);
+                f.extra[7] = lv;
+                f.aux |= 4;
+            } else f.aux &= ~2;
+            be.setChanged();
+        }
+        for (BlockPos q : chain) {
+            CircuitBE sb = Circuits.at(level, q);
+            Face seg = sb.face(s);
+            if (seg.count != lv) {
+                seg.count = lv;
+                sb.setChanged();
             }
         }
     }

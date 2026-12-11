@@ -10,7 +10,13 @@ public enum Part {
     // Living parts. Saved by ordinal: only ever append. The second name is the texture in use until their own art lands.
     SLOW_OOZE("slow_ooze"), TRIPLE_OOZE("triple_ooze"), GAP_GEL("gap_gel"), SPARK_BLOB("spark_blob"),
     AXON_STRIP("axon_strip"), FADE_GEL("fade_gel"), BIT_STRIP("bit_strip"), LICHEN_TILE("lichen_tile"),
-    MEMORY_VEIN("memory_vein");
+    MEMORY_VEIN("memory_vein"),
+    BEAT_MIXER("beat_mixer"), BEAT_FOLLOWER("beat_follower"), BOING_GEL("boing_gel"), SWITCHABLE_GATE("switchable_gate"),
+    ENCODER("encoder"), ANALOG_MATH("analog_math"), ECHO_BLOB("echo_blob"), SPLIT_GEL("split_gel"), LIGHT_SENSOR("light_sensor"),
+    // Wild parts.
+    RIPPLE_SKIN("ripple_skin"), BOUNCE_BLOB("bounce_blob"), FIREFLY_GEL("firefly_gel"), GLOOP_HUNT("gloop_hunt"),
+    BENJO_BLOB("benjo_blob"), RATE_GEL("rate_gel"), DRIP_OSCILLATOR("drip_oscillator"), SNAP_GEL("snap_gel"),
+    SEGMENT_DRIP("segment_drip");
 
     /** Item id path. */
     public final String id;
@@ -29,12 +35,18 @@ public enum Part {
 
     /** Parts that drive several sides with their own levels, read through {@link Face#out}. */
     public boolean multiOut() {
-        return this == SLOW_OOZE || this == TRIPLE_OOZE || this == GAP_GEL || this == LICHEN_TILE;
+        return this == SLOW_OOZE || this == TRIPLE_OOZE || this == GAP_GEL || this == LICHEN_TILE || this == BEAT_FOLLOWER
+                || this == SPLIT_GEL || this == RIPPLE_SKIN || this == BOUNCE_BLOB || this == FIREFLY_GEL || this == GLOOP_HUNT
+                || this == BENJO_BLOB || this == DRIP_OSCILLATOR || this == SEGMENT_DRIP;
     }
 
     /** Parts whose output is a 0-15 level rather than on or off; they show it as a digit. */
     public boolean analog() {
-        return this == SLOW_OOZE || this == TRIPLE_OOZE || this == GAP_GEL || this == FADE_GEL || this == BIT_STRIP || this == MEMORY_VEIN;
+        return this == SLOW_OOZE || this == TRIPLE_OOZE || this == GAP_GEL || this == FADE_GEL || this == BIT_STRIP || this == MEMORY_VEIN
+                || this == BEAT_MIXER || this == BOING_GEL
+                || this == ENCODER || this == ANALOG_MATH || this == ECHO_BLOB || this == SPLIT_GEL || this == LIGHT_SENSOR
+                || this == RIPPLE_SKIN || this == BOUNCE_BLOB || this == GLOOP_HUNT || this == BENJO_BLOB || this == RATE_GEL
+                || this == SNAP_GEL || this == SEGMENT_DRIP;
     }
 
     public static final Part[] ALL = values();
@@ -43,7 +55,8 @@ public enum Part {
     public boolean hasSetting() {
         return this == CLOCK || this == ACLOCK || this == SLOW || this == ROTARY || this == TX || this == RX
                 || this == TIMER || this == PULSE || this == COUNTER
-                || this == SLOW_OOZE || this == TRIPLE_OOZE || this == FADE_GEL || this == BIT_STRIP || this == LICHEN_TILE;
+                || this == SLOW_OOZE || this == TRIPLE_OOZE || this == FADE_GEL || this == BIT_STRIP || this == LICHEN_TILE
+                || this == BOING_GEL || this == FIREFLY_GEL || this == BENJO_BLOB || this == RATE_GEL || modes().length > 1;
     }
 
     /** Number of values the setting cycles through. */
@@ -57,8 +70,40 @@ public enum Part {
             case TX, RX -> 16;
             case SLOW_OOZE, TRIPLE_OOZE -> 5;
             case FADE_GEL -> 3;
+            case BOING_GEL -> 4;
+            case ENCODER, ANALOG_MATH, ECHO_BLOB, SPLIT_GEL, LIGHT_SENSOR -> modes().length;
             case BIT_STRIP, LICHEN_TILE -> 2;
+            case FIREFLY_GEL, BENJO_BLOB -> 4;
+            case RATE_GEL -> 3;
+            case BOUNCE_BLOB, SNAP_GEL, SEGMENT_DRIP -> modes().length;
             default -> 1;
         };
+    }
+
+    private static final String[] NO_MODES = {""};
+
+    /**
+     * Modes picked by right-click on the host parts, in setting order. The name is the texture suffix; the first mode
+     * uses the plain texture. Other parts have one unnamed mode.
+     */
+    public String[] modes() {
+        return switch (this) {
+            case ENCODER -> new String[] {"", "clocked", "glide"};
+            case ANALOG_MATH -> new String[] {"", "invert", "cut"};
+            case ECHO_BLOB -> new String[] {"", "feedback", "distort"};
+            case SPLIT_GEL -> new String[] {"", "invert"};
+            case LIGHT_SENSOR -> new String[] {"", "vactrol"};
+            case BOUNCE_BLOB -> new String[] {"", "", "", "reverse", "reverse", "reverse"};
+            case SNAP_GEL -> new String[] {"", "", "", "", "crush", "crush", "crush"};
+            case SEGMENT_DRIP -> new String[] {"", "", "", "", "hold", "step", "step", "step", "step"};
+            default -> NO_MODES;
+        };
+    }
+
+    /** Texture base name for a setting: the plain art for the first mode, art plus the mode name for the others. */
+    public String art(int setting) {
+        String[] m = modes();
+        String mode = m[Math.floorMod(setting, m.length)];
+        return mode.isEmpty() ? art : art + "_" + mode;
     }
 }

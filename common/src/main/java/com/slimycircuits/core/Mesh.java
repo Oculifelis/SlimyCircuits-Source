@@ -179,33 +179,13 @@ public final class Mesh {
         }
     }
 
-    /** Rows of a 3x5 font, top row first, three bits each with the left column high. */
-    private static final int[][] FONT = {
-            {7, 5, 5, 5, 7}, {2, 6, 2, 2, 7}, {7, 1, 7, 4, 7}, {7, 1, 7, 1, 7}, {5, 5, 7, 1, 1},
-            {7, 4, 7, 1, 7}, {7, 4, 7, 5, 7}, {7, 1, 1, 1, 1}, {7, 5, 7, 5, 7}, {7, 5, 7, 1, 7}};
-    private static final float DIGIT_PX = 0.03f;
-    private static final float[] DIGIT_RED = {1f, 0.15f, 0.1f};
-
-    /** The 0-15 level of an analog part as small red digits in a dark window on the plate. */
+    /**
+     * The 0-15 level of an analog part: one full-face overlay (readout_0 .. readout_15) holding a small framed number
+     * panel; everything outside the panel is see-through, so the part's own face shows around it.
+     */
     private static void digits(List<Quad> out, Direction s, Direction up, int level) {
         int v = Math.max(0, Math.min(15, level));
-        float x0 = 0.365f, y0 = 0.3f;
-        addUv(out, s, up, PLATE + 0.003f, "minecraft:block/black_concrete", x0, y0, x0 + 9 * DIGIT_PX, y0 + 7 * DIGIT_PX, 0, 0, 1, 1, null);
-        if (v >= 10) {
-            digit(out, s, up, 1, x0 + DIGIT_PX, y0 + DIGIT_PX);
-            digit(out, s, up, v - 10, x0 + 5 * DIGIT_PX, y0 + DIGIT_PX);
-        } else digit(out, s, up, v, x0 + 3 * DIGIT_PX, y0 + DIGIT_PX);
-    }
-
-    private static void digit(List<Quad> out, Direction s, Direction up, int n, float x, float y) {
-        int[] rows = FONT[n];
-        for (int r = 0; r < 5; r++) {
-            for (int c = 0; c < 3; c++) {
-                if ((rows[r] >> (2 - c) & 1) == 0) continue;
-                float px = x + c * DIGIT_PX, py = y + r * DIGIT_PX;
-                addUv(out, s, up, PLATE + 0.004f, "minecraft:block/white_concrete", px, py, px + DIGIT_PX, py + DIGIT_PX, 0, 0, 1, 1, DIGIT_RED);
-            }
-        }
+        add(out, s, up, PLATE + 0.003f, NS + "readout_" + v, 0, 0, 1, 1, null);
     }
 
     public static float[] pasteTint(int power) {
@@ -272,7 +252,7 @@ public final class Mesh {
                     boolean on = f.power > 0;
                     Part p = f.partType();
                     slab(out, s, d, STONE);
-                    add(out, s, d, PLATE + 0.002f, NS + "gate_" + p.art + (on ? "_on" : "_off"), 0, 0, 1, 1, null);
+                    add(out, s, d, PLATE + 0.002f, NS + "gate_" + p.art(f.setting) + (on ? "_on" : "_off"), 0, 0, 1, 1, null);
                     for (int bi = 0; bi < 3; bi++) {
                         float cx = 0.2f + bi * 0.3f;
                         String sp = NS + (on ? "torch_on" : "torch_off");

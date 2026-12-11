@@ -2,6 +2,7 @@ package com.slimycircuits.core;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 
 /** Readout for the six synced circuit faces, in their saved direction order. */
@@ -53,6 +54,33 @@ public final class CircuitInfo {
             case FADE_GEL -> Component.translatable("slimycircuits.hud.fade", timings.value(Part.FADE_GEL, f.setting));
             case BIT_STRIP -> Component.translatable(f.setting == 1 ? "slimycircuits.hud.mutate" : "slimycircuits.hud.shift");
             case LICHEN_TILE -> Component.translatable("slimycircuits.hud.rule", f.setting == 1 ? 150 : 90);
+            case BEAT_MIXER -> Component.translatable("slimycircuits.hud.beats", f.count & 15, f.count >> 4 & 15);
+            case BEAT_FOLLOWER -> Component.translatable("slimycircuits.hud.beat", (int) Math.round(f.getD(2) >= 2 ? f.getD(2) : timings.followerStartTicks));
+            case BOING_GEL -> Component.translatable("slimycircuits.hud.ring", timings.value(Part.BOING_GEL, f.setting));
+            case SWITCHABLE_GATE -> Component.translatable("slimycircuits.hud.gate_op",
+                    Component.translatable("slimycircuits.gate_op." + Living.GATE_OPS[Math.floorMod(f.count, Living.GATE_OPS.length)]));
+            case ENCODER, ANALOG_MATH, ECHO_BLOB, SPLIT_GEL, LIGHT_SENSOR -> Component.translatable("slimycircuits.hud.mode",
+                    Component.translatable("slimycircuits.mode." + f.partType().id + "." + Math.floorMod(f.setting, f.partType().modes().length)));
+            case RATE_GEL -> Component.translatable("slimycircuits.hud.window", timings.value(Part.RATE_GEL, f.setting));
+            case FIREFLY_GEL -> Component.translatable("slimycircuits.hud.firefly", timings.fireflyPeriods[Math.floorMod(f.setting, 4)],
+                    timings.fireflyCoupling[Math.floorMod(f.setting, 4)]);
+            case BENJO_BLOB -> Component.translatable("slimycircuits.hud.tap",
+                    Component.translatable("slimycircuits.benjo_tap." + Math.floorMod(f.setting, 4)));
+            case BOUNCE_BLOB -> Component.translatable(f.setting >= 3 ? "slimycircuits.hud.bounces_reverse" : "slimycircuits.hud.bounces",
+                    timings.bounceCounts[Math.floorMod(f.setting, 3)]);
+            case SNAP_GEL -> f.setting < 4
+                    ? Component.translatable("slimycircuits.hud.snap_set", Component.translatable("slimycircuits.snap_set." + f.setting))
+                    : Component.translatable("slimycircuits.hud.crush", timings.snapCrush[Math.min(2, f.setting - 4)]);
+            case SEGMENT_DRIP -> {
+                int ticks = timings.segmentTicks[Math.max(0, Math.min(3, f.delay - 1))];
+                yield f.setting == 4 ? Component.translatable("slimycircuits.hud.segment_hold", ticks)
+                        : Component.translatable(f.setting < 4 ? "slimycircuits.hud.segment_ramp" : "slimycircuits.hud.segment_step",
+                                timings.segmentLevels[f.setting < 4 ? f.setting : Math.min(3, f.setting - 5)], ticks);
+            }
+            case GLOOP_HUNT -> {
+                Direction front = Dirs.D[f.facing];
+                yield Component.translatable("slimycircuits.hud.gloop", f.out(front), f.out(Dirs.side(Dirs.D[side], front, -1)));
+            }
             default -> null;
         };
     }

@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "minecraft:clock",
+    "minecraft:slime_ball",
+    "minecraft:comparator",
+    "slimycircuits:redstone_paste"
+  ],
+  "result": {
+    "id": "slimycircuits:rate_gel",
+    "count": 1
+  }
+}
