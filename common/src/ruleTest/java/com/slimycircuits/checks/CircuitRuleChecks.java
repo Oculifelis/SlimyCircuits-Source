@@ -23,6 +23,11 @@ public final class CircuitRuleChecks {
         String mode = System.getProperty("slimycircuits.ruleTest");
         boolean override = "override".equals(mode);
         try {
+            if ("groups_off".equals(mode)) {
+                groupsOff(server);
+                Files.writeString(Path.of("circuit-rules.passed"), mode);
+                return;
+            }
             ServerLevel level = server.overworld();
             BlockPos pos = new BlockPos(8, 200, 8);
             level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2);
@@ -50,6 +55,30 @@ public final class CircuitRuleChecks {
         } finally {
             server.halt(false);
         }
+    }
+
+    /** Every group switched off in the settings file: only the circuit block, paste and the sticky pair exist. */
+    private static void groupsOff(MinecraftServer server) {
+        for (com.slimycircuits.core.Group g : com.slimycircuits.core.Group.ALL) require(!g.on(), g.key + " is off");
+        require(!Interact.AUTO_CONNECT.getAsBoolean(), "auto connect is off");
+        java.util.Set<String> items = new java.util.TreeSet<>(), blocks = new java.util.TreeSet<>();
+        for (var k : net.minecraft.core.registries.BuiltInRegistries.ITEM.keySet()) if (k.getNamespace().equals("slimycircuits")) items.add(k.getPath());
+        for (var k : net.minecraft.core.registries.BuiltInRegistries.BLOCK.keySet()) if (k.getNamespace().equals("slimycircuits")) blocks.add(k.getPath());
+        require(items.equals(new java.util.TreeSet<>(java.util.List.of("redstone_paste", "sticky_repeater", "sticky_comparator"))),
+                "only the core items register, found " + items);
+        require(blocks.equals(java.util.Set.of("surface_circuit")), "only the circuit block registers, found " + blocks);
+        ServerLevel level = server.overworld();
+        BlockPos pos = new BlockPos(8, 200, 8);
+        level.setBlock(pos.below(), Blocks.STONE.defaultBlockState(), 2);
+        level.setBlock(pos, Circuits.BLOCK.defaultBlockState(), 2);
+        CircuitBE be = Circuits.at(level, pos);
+        require(be != null, "the circuit block still works");
+        Face f = new Face();
+        f.kind = Face.PART;
+        f.part = Part.AND.ordinal();
+        require(Face.load(f.save(), 0).kind == Face.NONE, "a saved part of a switched-off family is dropped");
+        be.faces[Direction.DOWN.ordinal()] = Face.paste();
+        Logic.tick(level, pos, be);
     }
 
     private static Face tick(ServerLevel level, BlockPos pos, CircuitBE be, Part part, int setting, int elapsed) {

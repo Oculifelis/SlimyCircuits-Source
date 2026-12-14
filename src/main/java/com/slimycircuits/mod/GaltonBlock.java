@@ -6,7 +6,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -21,22 +24,23 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.BlockHitResult;
 
 /**
  * Galton Gel: a pulse on the back drops a ball through peg rows and it leaves through one of five faces. The front
- * is the centre, left and right the near outputs, top and bottom the far ones. Right-click steps the peg rows.
+ * is the centre, left and right the near outputs, top and bottom the far ones. Right-click steps the peg rows. Only
+ * the face the ball left through lights up: {@link #LIT} is the bin plus 3, or 0 for none.
  */
 public class GaltonBlock extends BaseEntityBlock {
     public static final MapCodec<GaltonBlock> CODEC = simpleCodec(GaltonBlock::new);
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
-    public static final BooleanProperty INPUT = BooleanProperty.create("input"), CENTRE = BooleanProperty.create("centre"),
-            NEAR = BooleanProperty.create("near"), FAR = BooleanProperty.create("far");
+    public static final BooleanProperty INPUT = BooleanProperty.create("input");
+    public static final IntegerProperty LIT = IntegerProperty.create("lit", 0, 5);
 
     public GaltonBlock(Properties props) {
         super(props);
-        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(INPUT, false).setValue(CENTRE, false)
-                .setValue(NEAR, false).setValue(FAR, false));
+        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(INPUT, false).setValue(LIT, 0));
     }
 
     @Override
@@ -46,7 +50,7 @@ public class GaltonBlock extends BaseEntityBlock {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING, INPUT, CENTRE, NEAR, FAR);
+        builder.add(FACING, INPUT, LIT);
     }
 
     @Override
@@ -70,10 +74,22 @@ public class GaltonBlock extends BaseEntityBlock {
         };
     }
 
+    /** {@link #LIT} value for a bin, or 0 when no ball is out. */
+    public static int litFor(int bin) {
+        return bin >= -2 && bin <= 2 ? bin + 3 : 0;
+    }
+
     /** Bin that leaves toward {@code side}, or {@link com.slimycircuits.core.GaltonBoard#NO_BIN} for the back. */
     public static int binToward(Direction front, Direction side) {
         for (int b = -2; b <= 2; b++) if (binSide(front, b) == side) return b;
         return com.slimycircuits.core.GaltonBoard.NO_BIN;
+    }
+
+    /** Blocks and circuit pastes in hand place as usual instead of changing a setting. */
+    @Override
+    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        if (stack.getItem() instanceof CircuitItem || stack.getItem() instanceof BlockItem) return InteractionResult.PASS;
+        return super.useItemOn(stack, state, level, pos, player, hand, hit);
     }
 
     @Override
@@ -81,9 +97,9 @@ public class GaltonBlock extends BaseEntityBlock {
         if (level.isClientSide()) return InteractionResult.SUCCESS;
         if (!(level.getBlockEntity(pos) instanceof GaltonBlockEntity be)) return InteractionResult.PASS;
         int[] rows = CircuitTimings.of(level).galtonRows;
-        be.board.rowsSetting = (Math.floorMod(be.board.rowsSetting, rows.length) + 1) % rows.length;
-        be.setChanged();
-        player.sendOverlayMessage(Component.translatable("slimycircuits.galton.rows", rows[be.board.rowsSetting]));
+        be.board.rowsSetting = Math.floorMod(be.board.rowsSetting + (player.isShiftKeyDown() ? -1 : 1), rows.length);
+        be.sync();
+        if (com.slimycircuits.core.Interact.ACTIONBAR.getAsBoolean()) player.sendOverlayMessage(Component.translatable("slimycircuits.galton.rows", rows[be.board.rowsSetting]));
         return InteractionResult.CONSUME;
     }
 
@@ -92,10 +108,27 @@ public class GaltonBlock extends BaseEntityBlock {
         return new GaltonBlockEntity(pos, state);
     }
 
+    /**
+     * No per-tick update: the block looks at its inputs one tick after a neighbour changes, the same delay the
+     * old every-tick check had.
+     */
     @Override
-    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        if (level.isClientSide()) return null;
-        return createTickerHelper(type, SlimyCircuits.GALTON_BE.get(), (l, p, s, be) -> be.serverTick(s));
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState old, boolean moving) {
+        super.onPlace(state, level, pos, old, moving);
+        if (!level.isClientSide() && old.getBlock() != this) level.scheduleTick(pos, this, 1);
+    }
+
+    @Override
+    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, net.minecraft.world.level.redstone.Orientation orientation, boolean moving) {
+        if (!level.isClientSide()) level.scheduleTick(pos, this, 1);
+    }
+
+    @Override
+    protected void tick(BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, net.minecraft.util.RandomSource random) {
+        if (!(level.getBlockEntity(pos) instanceof GaltonBlockEntity be)) return;
+        be.serverTick(state);
+        // While a ball is out, look again next tick so the pulse ends on time and a new edge is never missed.
+        if (be.board.bin != com.slimycircuits.core.GaltonBoard.NO_BIN) level.scheduleTick(pos, this, 1);
     }
 
     @Override

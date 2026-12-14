@@ -37,6 +37,7 @@ public final class PlacePreview {
         ItemStack stack = mc.player.getMainHandItem();
         if (!(stack.getItem() instanceof CircuitItem)) stack = mc.player.getItemInHand(InteractionHand.OFF_HAND);
         if (!(stack.getItem() instanceof CircuitItem item)) return;
+        if (!com.slimycircuits.core.FundLink.hologram()) return;
         int avail = mc.player.isCreative() ? 64 : stack.getCount();
         Interact.Preview p = Interact.preview(mc.level, mc.player, hit.getBlockPos(), hit.getDirection(), hit.getLocation(), item.kind(), item.part(), avail);
         if (p == null) return;
@@ -45,7 +46,7 @@ public final class PlacePreview {
         PoseStack pose = e.getPoseStack();
         pose.pushPose();
         pose.translate(p.pos.getX() - cam.x, p.pos.getY() - cam.y, p.pos.getZ() - cam.z);
-        float a = Mesh.GHOST[3];
+        float a = com.slimycircuits.core.FundLink.hologramOpacity();
         for (Mesh.Quad q : quads) {
             Identifier id = Identifier.parse(q.sprite);
             Identifier tex = Identifier.fromNamespaceAndPath(id.getNamespace(), "textures/" + id.getPath() + ".png");

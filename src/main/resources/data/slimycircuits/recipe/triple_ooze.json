@@ -10,5 +10,17 @@
   "result": {
     "id": "slimycircuits:triple_ooze",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:triple_ooze"
+    },
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:slow_ooze"
+    }
+  ]
 }

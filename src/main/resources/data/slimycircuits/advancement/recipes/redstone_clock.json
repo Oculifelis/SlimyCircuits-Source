@@ -1,12 +1,17 @@
 {
   "criteria": {
-    "has_item": {
+    "has_items": {
       "trigger": "minecraft:inventory_changed",
       "conditions": {
         "items": [
           {
             "items": [
-              "minecraft:repeater"
+              "slimycircuits:redstone_paste"
+            ]
+          },
+          {
+            "items": [
+              "minecraft:clock"
             ]
           }
         ]
@@ -21,7 +26,7 @@
   },
   "requirements": [
     [
-      "has_item",
+      "has_items",
       "has_recipe"
     ]
   ],
@@ -29,5 +34,12 @@
     "recipes": [
       "slimycircuits:redstone_clock"
     ]
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:redstone_clock"
+    }
+  ]
 }

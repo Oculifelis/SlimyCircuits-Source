@@ -11,5 +11,12 @@
   "result": {
     "id": "slimycircuits:segment_drip",
     "count": 2
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:segment_drip"
+    }
+  ]
 }

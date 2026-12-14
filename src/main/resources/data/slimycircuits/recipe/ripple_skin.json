@@ -9,6 +9,13 @@
   ],
   "result": {
     "id": "slimycircuits:ripple_skin",
-    "count": 1
-  }
+    "count": 8
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:ripple_skin"
+    }
+  ]
 }

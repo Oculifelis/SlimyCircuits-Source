@@ -9,6 +9,13 @@
   ],
   "result": {
     "id": "slimycircuits:lichen_tile",
-    "count": 1
-  }
+    "count": 4
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:lichen_tile"
+    }
+  ]
 }

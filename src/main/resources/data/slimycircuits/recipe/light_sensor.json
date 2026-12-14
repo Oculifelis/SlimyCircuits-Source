@@ -11,5 +11,12 @@
   "result": {
     "id": "slimycircuits:light_sensor",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:light_sensor"
+    }
+  ]
 }

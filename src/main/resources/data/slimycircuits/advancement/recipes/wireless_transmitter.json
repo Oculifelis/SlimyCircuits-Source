@@ -1,9 +1,14 @@
 {
   "criteria": {
-    "has_item": {
+    "has_items": {
       "trigger": "minecraft:inventory_changed",
       "conditions": {
         "items": [
+          {
+            "items": [
+              "slimycircuits:redstone_paste"
+            ]
+          },
           {
             "items": [
               "minecraft:ender_pearl"
@@ -21,7 +26,7 @@
   },
   "requirements": [
     [
-      "has_item",
+      "has_items",
       "has_recipe"
     ]
   ],
@@ -29,5 +34,12 @@
     "recipes": [
       "slimycircuits:wireless_transmitter"
     ]
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:wireless_transmitter"
+    }
+  ]
 }

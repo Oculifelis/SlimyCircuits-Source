@@ -1,12 +1,22 @@
 {
   "criteria": {
-    "has_item": {
+    "has_items": {
       "trigger": "minecraft:inventory_changed",
       "conditions": {
         "items": [
           {
             "items": [
               "slimycircuits:or_gate"
+            ]
+          },
+          {
+            "items": [
+              "slimycircuits:and_gate"
+            ]
+          },
+          {
+            "items": [
+              "minecraft:redstone_torch"
             ]
           }
         ]
@@ -21,7 +31,7 @@
   },
   "requirements": [
     [
-      "has_item",
+      "has_items",
       "has_recipe"
     ]
   ],
@@ -29,5 +39,22 @@
     "recipes": [
       "slimycircuits:xor_gate"
     ]
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:xor_gate"
+    },
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:or_gate"
+    },
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:and_gate"
+    }
+  ]
 }
