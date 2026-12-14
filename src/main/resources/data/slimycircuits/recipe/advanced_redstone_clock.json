@@ -8,5 +8,17 @@
   "result": {
     "id": "slimycircuits:advanced_redstone_clock",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:advanced_redstone_clock"
+    },
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:redstone_clock"
+    }
+  ]
 }

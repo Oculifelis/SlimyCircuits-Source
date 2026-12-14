@@ -1,5 +1,5 @@
 def mode = project.property('circuitRuleTest').toString()
-if (!(mode in ['defaults', 'override'])) throw new GradleException('Use circuitRuleTest=defaults or override')
+if (!(mode in ['defaults', 'override', 'groups_off'])) throw new GradleException('Use circuitRuleTest=defaults, override or groups_off')
 def forge = minecraft_version == '1.20.1'
 def loader = forge ? 'forge' : 'neoforge'
 def checks = file('common/src/ruleTest')
@@ -44,6 +44,16 @@ tasks.matching { it.name == 'runServer' }.configureEach {
         java.nio.file.Files.deleteIfExists(new File(testDir, 'circuit-rules.passed').toPath())
         new File(testDir, 'eula.txt').text = 'eula=true\n'
         new File(testDir, 'server.properties').text = 'server-ip=127.0.0.1\nserver-port=0\nonline-mode=false\nlevel-seed=0\ngenerate-structures=false\n'
+        def settings = new File(testDir, 'config/fundamentum/slimycircuits/settings.json5')
+        if (mode == 'groups_off') {
+            // every switch off: the mod must boot, load its data and log no errors
+            settings.parentFile.mkdirs()
+            def off = ['logic_parts', 'living_parts', 'analog_parts', 'wave_parts', 'full_blocks', 'jade_compat', 'wthit_compat', 'auto_connect']
+            settings.text = '{\n' + off.collect { '  "' + it + '": false' }.join(',\n') + '\n}\n'
+            project.delete(new File(testDir, 'world'), new File(testDir, 'logs'))
+        } else {
+            settings.delete()
+        }
         if (mode == 'override') {
             def pack = new File(testDir, 'world/datapacks/circuit_rules')
             project.copy { from new File(checks, 'override'); into pack }
@@ -61,5 +71,12 @@ tasks.matching { it.name == 'runServer' }.configureEach {
     doLast {
         def marker = new File(testDir, 'circuit-rules.passed')
         if (!marker.isFile() || marker.text != mode) throw new GradleException('Circuit rule checks failed for ' + mode)
+        if (mode == 'groups_off') {
+            def log = new File(testDir, 'logs/latest.log')
+            if (!log.isFile()) throw new GradleException('No server log for ' + mode)
+            def bad = log.readLines().findAll { it.toLowerCase().contains('slimycircuits') && (it.contains('ERROR') || it.contains('WARN')) }
+            bad.each { println 'groups_off: ' + it }
+            if (bad.any { it.contains('ERROR') }) throw new GradleException('Errors in the log with every group off')
+        }
     }
 }

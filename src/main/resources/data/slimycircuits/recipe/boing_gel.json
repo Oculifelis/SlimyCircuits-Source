@@ -10,5 +10,12 @@
   "result": {
     "id": "slimycircuits:boing_gel",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:boing_gel"
+    }
+  ]
 }

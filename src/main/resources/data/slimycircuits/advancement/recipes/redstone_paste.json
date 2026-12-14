@@ -1,12 +1,17 @@
 {
   "criteria": {
-    "has_item": {
+    "has_items": {
       "trigger": "minecraft:inventory_changed",
       "conditions": {
         "items": [
           {
             "items": [
               "minecraft:redstone"
+            ]
+          },
+          {
+            "items": [
+              "minecraft:slime_ball"
             ]
           }
         ]
@@ -23,7 +28,7 @@
   },
   "requirements": [
     [
-      "has_item",
+      "has_items",
       "has_recipe"
     ]
   ],

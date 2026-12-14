@@ -1,12 +1,17 @@
 {
   "criteria": {
-    "has_item": {
+    "has_items": {
       "trigger": "minecraft:inventory_changed",
       "conditions": {
         "items": [
           {
             "items": [
-              "minecraft:stone"
+              "slimycircuits:redstone_paste"
+            ]
+          },
+          {
+            "items": [
+              "minecraft:redstone"
             ]
           }
         ]
@@ -23,7 +28,7 @@
   },
   "requirements": [
     [
-      "has_item",
+      "has_items",
       "has_recipe"
     ]
   ],
@@ -31,5 +36,12 @@
     "recipes": [
       "slimycircuits:sr_flip_flop"
     ]
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:sr_flip_flop"
+    }
+  ]
 }

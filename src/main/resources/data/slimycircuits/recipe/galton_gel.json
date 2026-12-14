@@ -10,5 +10,12 @@
   "result": {
     "id": "slimycircuits:galton_gel",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:galton_gel"
+    }
+  ]
 }

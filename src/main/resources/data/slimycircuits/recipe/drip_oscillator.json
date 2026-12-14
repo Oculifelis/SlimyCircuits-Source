@@ -10,5 +10,12 @@
   "result": {
     "id": "slimycircuits:drip_oscillator",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:drip_oscillator"
+    }
+  ]
 }

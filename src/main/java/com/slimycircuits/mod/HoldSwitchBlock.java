@@ -14,20 +14,25 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
 
 /** Hold Switch: signal in at the back, step clock on top, outputs front, left, right and bottom. */
 public class HoldSwitchBlock extends BaseEntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
+    /** Live output shown on the model (0 front, 1 left, 2 right, 3 bottom), and whether input and clock are on. */
+    public static final IntegerProperty ACTIVE = IntegerProperty.create("active", 0, 3);
+    public static final BooleanProperty INPUT = BooleanProperty.create("input"), CLOCK = BooleanProperty.create("clock");
 
     public HoldSwitchBlock(Properties props) {
         super(props);
-        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
+        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(ACTIVE, 0).setValue(INPUT, false).setValue(CLOCK, false));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING);
+        builder.add(FACING, ACTIVE, INPUT, CLOCK);
     }
 
     @Override
@@ -55,10 +60,25 @@ public class HoldSwitchBlock extends BaseEntityBlock {
         return new HoldSwitchEntity(pos, state);
     }
 
+    /**
+     * No per-tick update: the block looks at its inputs one tick after a neighbour changes, the same delay the
+     * old every-tick check had.
+     */
     @Override
-    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        if (level.isClientSide()) return null;
-        return createTickerHelper(type, SlimyCircuits.HOLD_SWITCH_BE.get(), (l, p, s, be) -> be.serverTick(s));
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState old, boolean moving) {
+        super.onPlace(state, level, pos, old, moving);
+        if (!level.isClientSide() && old.getBlock() != this) level.scheduleTick(pos, this, 1);
+    }
+
+    @Override
+    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, net.minecraft.world.level.redstone.Orientation orientation, boolean moving) {
+        if (!level.isClientSide()) level.scheduleTick(pos, this, 1);
+    }
+
+    @Override
+    protected void tick(BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, net.minecraft.util.RandomSource random) {
+        if (!(level.getBlockEntity(pos) instanceof HoldSwitchEntity be)) return;
+        be.serverTick(state);
     }
 
     @Override

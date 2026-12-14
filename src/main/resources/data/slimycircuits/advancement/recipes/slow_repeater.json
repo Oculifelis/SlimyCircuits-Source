@@ -1,9 +1,14 @@
 {
   "criteria": {
-    "has_item": {
+    "has_items": {
       "trigger": "minecraft:inventory_changed",
       "conditions": {
         "items": [
+          {
+            "items": [
+              "slimycircuits:redstone_paste"
+            ]
+          },
           {
             "items": [
               "minecraft:repeater"
@@ -23,7 +28,7 @@
   },
   "requirements": [
     [
-      "has_item",
+      "has_items",
       "has_recipe"
     ]
   ],
@@ -31,5 +36,12 @@
     "recipes": [
       "slimycircuits:slow_repeater"
     ]
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:slow_repeater"
+    }
+  ]
 }

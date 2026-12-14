@@ -9,5 +9,12 @@
   "result": {
     "id": "slimycircuits:wireless_receiver",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:wireless_receiver"
+    }
+  ]
 }

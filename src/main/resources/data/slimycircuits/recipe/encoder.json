@@ -12,5 +12,12 @@
   "result": {
     "id": "slimycircuits:encoder",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:encoder"
+    }
+  ]
 }

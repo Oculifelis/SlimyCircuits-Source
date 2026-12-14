@@ -9,5 +9,12 @@
   "result": {
     "id": "slimycircuits:fast_repeater",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:fast_repeater"
+    }
+  ]
 }

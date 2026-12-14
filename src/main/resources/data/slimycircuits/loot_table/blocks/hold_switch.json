@@ -16,5 +16,12 @@
       ]
     }
   ],
-  "random_sequence": "slimycircuits:blocks/hold_switch"
+  "random_sequence": "slimycircuits:blocks/hold_switch",
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:hold_switch"
+    }
+  ]
 }

@@ -2,10 +2,11 @@
   "title": "Slimy Circuits",
   "icon": "slimycircuits:redstone_paste",
   "chapters": [
-    {
-      "id": "circuits",
-      "title": "Surface Circuits",
-      "icon": "slimycircuits:redstone_paste"
-    }
+    {"id": "circuits", "title": "Surface Circuits", "icon": "slimycircuits:redstone_paste", "order": 1},
+    {"id": "living", "title": "Living and Chaotic", "icon": "slimycircuits:slow_ooze", "order": 2},
+    {"id": "analog", "title": "Analog, Math and Synth", "icon": "slimycircuits:analog_math", "order": 3},
+    {"id": "waves", "title": "Waves and Swarms", "icon": "slimycircuits:ripple_skin", "order": 4},
+    {"id": "machines", "title": "Full-Block Machines", "icon": "slimycircuits:mix_block", "order": 5},
+    {"id": "reference", "title": "Settings and Data", "icon": "minecraft:comparator", "order": 6}
   ]
 }
