@@ -1,0 +1,55 @@
+{
+  "display": {
+    "icon": {
+      "id": "slimycircuits:and_gate"
+    },
+    "title": {
+      "translate": "advancements.slimycircuits.sticky_circuits.title"
+    },
+    "description": {
+      "translate": "advancements.slimycircuits.sticky_circuits.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "parent": "slimycircuits:main/root",
+  "criteria": {
+    "has_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "slimycircuits:and_gate",
+              "slimycircuits:or_gate",
+              "slimycircuits:not_gate",
+              "slimycircuits:sticky_repeater",
+              "slimycircuits:sticky_comparator"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_item"
+    ]
+  ],
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:and_gate"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:or_gate"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:not_gate"
+    }
+  ]
+}

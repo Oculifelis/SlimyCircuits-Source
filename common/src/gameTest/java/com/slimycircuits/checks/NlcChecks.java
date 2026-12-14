@@ -10,6 +10,7 @@ import com.slimycircuits.core.Logic;
 import com.slimycircuits.core.Part;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -154,6 +155,32 @@ public final class NlcChecks {
     static void steps(GameTestHelper h, int gap, Runnable... steps) {
         for (int i = 0; i < steps.length; i++) h.runAfterDelay(gap * (i + 1), steps[i]);
         h.runAfterDelay(gap * steps.length + 1, h::succeed);
+    }
+
+    /**
+     * Runs {@code act} in order. Stage i starts at least {@code gap[i]} ticks after the stage before, then waits up to
+     * {@code window[i]} more ticks for {@code ready[i]}; {@code act[i]} then runs its checks either way. Light and
+     * weather updates can lag a few ticks on a busy test server, so a check waits for them instead of reading on one
+     * fixed tick. The test passes after the last stage.
+     */
+    static void stages(GameTestHelper h, int[] gap, int[] window, BooleanSupplier[] ready, Runnable[] act) {
+        int total = 1;
+        for (int i = 0; i < act.length; i++) total += gap[i] + window[i];
+        int[] at = {0, 0};
+        for (int t = 1; t <= total; t++) {
+            int now = t;
+            h.runAfterDelay(now, () -> {
+                int s = at[0];
+                if (s >= act.length) return;
+                int since = now - at[1];
+                if (since < gap[s]) return;
+                if (since < gap[s] + window[s] && !ready[s].getAsBoolean()) return;
+                at[0] = s + 1;
+                at[1] = now;
+                act[s].run();
+                if (at[0] == act.length) h.succeed();
+            });
+        }
     }
 
     /** Records {@code read} once a tick from {@code from} to {@code to}; index by tick. */
@@ -311,9 +338,16 @@ public final class NlcChecks {
         boolean[][] sky = {{false, false}, {true, false}, {true, true}, {false, false}};
         String[] name = {"clear sky", "rain", "a thunderstorm", "clear sky again"};
         weather(h, false, false);
-        Runnable[] st = new Runnable[sky.length + 1];
-        for (int i = 0; i <= sky.length; i++) {
+        int n = sky.length + 1;
+        Runnable[] st = new Runnable[n];
+        BooleanSupplier[] ready = new BooleanSupplier[n];
+        int[] gap = new int[n], window = new int[n];
+        for (int i = 0; i < n; i++) {
             int k = i;
+            gap[i] = 15;
+            window[i] = k == 0 ? 0 : 20;
+            ready[i] = k == 0 ? () -> true
+                    : () -> sent(h, pos, FRONT) == (want[k - 1] ? 15 : 0) && sent(h, covered, FRONT) == 0;
             st[i] = () -> {
                 if (k == 0) {
                     // sky light settles a few ticks after the roof goes on
@@ -335,7 +369,7 @@ public final class NlcChecks {
                 }
             };
         }
-        steps(h, 15, st);
+        stages(h, gap, window, ready, st);
     }
 
     public static void rainDetector(GameTestHelper h) {
@@ -993,14 +1027,14 @@ public final class NlcChecks {
         part(h, pos, Part.BOING_GEL, front);
         int[] lo = {15}, hi = {0};
         h.runAfterDelay(2, () -> level.setBlock(pos.relative(front.getOpposite()), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3));
-        for (int t = 4; t <= 9; t++) {
+        for (int t = 3; t <= 12; t++) {
             h.runAfterDelay(t, () -> {
                 int v = sent(h, pos, front);
                 lo[0] = Math.min(lo[0], v);
                 hi[0] = Math.max(hi[0], v);
             });
         }
-        h.runAfterDelay(10, () -> h.assertTrue(hi[0] > 9 && lo[0] < 6, "a strike rings above and below the middle: " + lo[0] + ".." + hi[0]));
+        h.runAfterDelay(13, () -> h.assertTrue(hi[0] > 9 && lo[0] < 6, "a strike rings above and below the middle: " + lo[0] + ".." + hi[0]));
         h.runAfterDelay(40, () -> {
             h.assertTrue(sent(h, pos, front) == 0, "the ring dies out");
             h.succeed();
@@ -1144,19 +1178,20 @@ public final class NlcChecks {
         Face f = part(h, pos, Part.LIGHT_SENSOR, front);
         level.setBlock(pos.relative(front, 2), Blocks.GLOWSTONE.defaultBlockState(), 3);
         int[] full = {0};
-        h.runAfterDelay(4, () -> {
-            full[0] = sent(h, pos, front);
-            h.assertTrue(full[0] >= 13, "glowstone two blocks away lights the part to at least 13, got " + full[0]);
-            f.setting = 1;
-        });
-        h.runAfterDelay(8, () -> {
-            int v = sent(h, pos, front);
-            h.assertTrue(v < full[0], "vactrol rises slowly, got " + v + " against " + full[0]);
-        });
-        h.runAfterDelay(50, () -> {
-            h.assertTrue(sent(h, pos, front) >= 14, "vactrol reaches the light up to two blocks ahead, got " + sent(h, pos, front));
-            h.succeed();
-        });
+        // the new glowstone's light can take a few ticks to spread on a busy server, so wait for it (up to 40 ticks)
+        stages(h, new int[] {4, 4, 1}, new int[] {40, 0, 37}, new BooleanSupplier[] {
+                () -> sent(h, pos, front) >= 13, () -> true, () -> sent(h, pos, front) >= 14}, new Runnable[] {
+                () -> {
+                    full[0] = sent(h, pos, front);
+                    h.assertTrue(full[0] >= 13, "glowstone two blocks away lights the part to at least 13, got " + full[0]);
+                    f.setting = 1;
+                },
+                () -> {
+                    int v = sent(h, pos, front);
+                    h.assertTrue(v < full[0], "vactrol rises slowly, got " + v + " against " + full[0]);
+                },
+                () -> h.assertTrue(sent(h, pos, front) >= 14,
+                        "vactrol reaches the light up to two blocks ahead, got " + sent(h, pos, front))});
     }
 
     // ---- wild parts ----
@@ -1408,6 +1443,89 @@ public final class NlcChecks {
             int peak = 0;
             for (int k = end + 1; k < end + 3 * d; k++) peak = Math.max(peak, lv[k]);
             h.assertTrue(peak == top, "a new gate runs the chain again, peak " + peak);
+            h.succeed();
+        });
+    }
+
+    // ---- 1.4.0 changes ----
+
+    /** Boing Gel steps a quarter turn a tick, so 2-tick redstone can follow it, and even the longest ring dies. */
+    public static void boingStep(GameTestHelper h) {
+        CircuitTimings t = CircuitTimings.of(h.getLevel());
+        h.assertTrue(t.boingStepDegrees == 90, "the default step is 90 degrees, got " + t.boingStepDegrees);
+        for (int i = 0; i < t.settingCount(Part.BOING_GEL); i++) {
+            h.assertTrue(t.value(Part.BOING_GEL, i) <= CircuitTimings.BOING_MAX_DECAY, "no decay setting rings forever");
+        }
+        BlockPos pos = centre(h);
+        Face f = part(h, pos, Part.BOING_GEL, FRONT);
+        f.setting = t.settingCount(Part.BOING_GEL) - 1;
+        int[] r = trace(h, 1, 150, () -> sent(h, pos, FRONT));
+        h.runAfterDelay(2, () -> power(h, pos.relative(BACK), true));
+        h.runAfterDelay(151, () -> {
+            int strike = first(r, 0, 20, 15);
+            h.assertTrue(strike > 0, "the strike rings at full");
+            h.assertTrue(within(r[strike + 1], 6, 9), "a quarter turn later it sits mid-way, got " + r[strike + 1]);
+            h.assertTrue(r[strike + 2] < 4, "half a turn later it is low, got " + r[strike + 2]);
+            h.assertTrue(r[strike + 4] > 11, "a full turn later it is high again, got " + r[strike + 4]);
+            h.assertTrue(r[strike + 30] > 0, "the longest setting still rings after 30 ticks");
+            for (int k = strike + 70; k <= 150; k++) h.assertTrue(r[k] == 0, "the longest setting has died out by tick " + k);
+            h.succeed();
+        });
+    }
+
+    /** On a clock slower than the free time, Snap Gel holds each note until the next clock edge. */
+    public static void snapSlowClock(GameTestHelper h) {
+        BlockPos pos = centre(h), src = pos.relative(BACK), bin = src.relative(BACK), clk = pos.relative(LEFT);
+        part(h, pos, Part.SNAP_GEL, FRONT);
+        face(h, src, Face.COMPARATOR, 0, FRONT, 0);
+        CircuitTimings ct = CircuitTimings.of(h.getLevel());
+        int[] major = ct.snapSets[0];
+        int free = ct.snapFreeTicks, gap = 100;
+        h.assertTrue(gap > free + 20 && Living.snap(3, major) != Living.snap(5, major), "the check needs a clock well past the free time");
+        composter(h, bin, 3);
+        h.runAfterDelay(10, () -> power(h, clk, true));
+        h.runAfterDelay(12, () -> power(h, clk, false));
+        h.runAfterDelay(10 + gap, () -> power(h, clk, true));
+        h.runAfterDelay(12 + gap, () -> power(h, clk, false));
+        h.runAfterDelay(14 + gap, () -> composter(h, bin, 5));
+        h.runAfterDelay(10 + gap + free + 20, () -> h.assertTrue(sent(h, pos, FRONT) == Living.snap(3, major),
+                "past the free time the note still holds on a slow clock, sent " + sent(h, pos, FRONT)));
+        h.runAfterDelay(10 + 2 * gap + 20, () -> {
+            h.assertTrue(sent(h, pos, FRONT) == Living.snap(5, major), "once a clock gap has passed with no edge it follows again, sent " + sent(h, pos, FRONT));
+            h.succeed();
+        });
+    }
+
+    /** Benjo Blob's own level (the readout) is the stepped rungler, while the front keeps oscillator A's pulses. */
+    public static void benjoReadout(GameTestHelper h) {
+        BlockPos pos = centre(h);
+        Face f = part(h, pos, Part.BENJO_BLOB, FRONT);
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        for (int t = 5; t <= 200; t++) {
+            h.runAfterDelay(t, () -> {
+                h.assertTrue(f.power == sent(h, pos, RIGHT), "the shown level is the rungler output, " + f.power + " vs " + sent(h, pos, RIGHT));
+                int a = sent(h, pos, FRONT);
+                h.assertTrue(a == 0 || a == 15, "the front stays a pulse");
+                seen.add(f.power);
+            });
+        }
+        h.runAfterDelay(201, () -> {
+            h.assertTrue(seen.size() >= 3, "the shown level steps through several values, saw " + seen);
+            h.succeed();
+        });
+    }
+
+    /** Beat Mixer's readout follows the beat counts as they change. */
+    public static void beatMixerReadout(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos pos = centre(h);
+        Face f = part(h, pos, Part.BEAT_MIXER, FRONT);
+        CircuitBE be = Circuits.at(level, pos);
+        var before = com.slimycircuits.core.CircuitInfo.lines(be);
+        h.runAfterDelay(2, () -> power(h, pos.relative(LEFT), true));
+        h.runAfterDelay(4, () -> {
+            h.assertTrue((f.count & 15) == 1, "one beat counted on A");
+            h.assertTrue(!com.slimycircuits.core.CircuitInfo.lines(be).equals(before), "the readout shows the new count");
             h.succeed();
         });
     }

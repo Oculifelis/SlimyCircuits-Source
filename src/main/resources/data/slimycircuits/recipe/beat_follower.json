@@ -21,5 +21,11 @@
   "result": {
     "id": "slimycircuits:beat_follower",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:beat_follower"
+    }
+  ]
 }

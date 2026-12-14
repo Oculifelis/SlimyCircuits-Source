@@ -12,5 +12,19 @@
   "result": {
     "id": "slimycircuits:xnor_gate",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:xnor_gate"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:xor_gate"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:not_gate"
+    }
+  ]
 }

@@ -18,5 +18,15 @@
   "result": {
     "id": "slimycircuits:triple_ooze",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:triple_ooze"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:slow_ooze"
+    }
+  ]
 }

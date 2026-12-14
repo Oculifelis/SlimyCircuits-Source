@@ -15,7 +15,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.projectile.ItemSupplier;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -27,6 +29,8 @@ public abstract class RefundPile extends Entity implements Container, ItemSuppli
     protected static final EntityDataAccessor<ItemStack> DISPLAY = SynchedEntityData.defineId(RefundPile.class, EntityDataSerializers.ITEM_STACK);
     protected final NonNullList<ItemStack> contents = NonNullList.withSize(16, ItemStack.EMPTY);
     protected int age;
+    /** Hits left before fire, lava, cactus or a blast destroys the pile, as with a dropped item. */
+    protected float health = 5;
 
     protected RefundPile(EntityType<?> type, Level level) { super(type, level); }
 
@@ -74,7 +78,28 @@ public abstract class RefundPile extends Entity implements Container, ItemSuppli
     }
 
     @Override
-    public ItemStack removeItemNoUpdate(int slot) { return ContainerHelper.takeItem(contents, slot); }
+    public ItemStack removeItemNoUpdate(int slot) {
+        ItemStack result = ContainerHelper.takeItem(contents, slot);
+        setChanged();
+        return result;
+    }
+
+    /** Players walk up to collect a pile; punching it never destroys the items. */
+    @Override
+    public boolean isAttackable() { return false; }
+
+    /**
+     * Damage rule shared by every version: hits from players and their arrows are ignored, anything else wears the
+     * pile down and it goes once its health is spent. Returns true when the hit counted.
+     */
+    public boolean takeDamage(DamageSource source, float amount) {
+        if (level().isClientSide() || amount <= 0 || !isAlive()) return false;
+        Entity direct = source.getDirectEntity();
+        if (direct instanceof Player || direct instanceof Projectile) return false;
+        health -= amount;
+        if (health <= 0) discard();
+        return true;
+    }
 
     @Override
     public void setChanged() {
@@ -119,6 +144,9 @@ public abstract class RefundPile extends Entity implements Container, ItemSuppli
             return;
         }
         if (!isNoGravity()) setDeltaMovement(getDeltaMovement().add(0, -0.04, 0));
+        // Stuck inside a block (a support placed back over it, a piston): ease out to the nearest open space.
+        noPhysics = !level().noCollision(this, getBoundingBox().deflate(1.0E-7));
+        if (noPhysics) moveTowardsClosestSpace(getX(), (getBoundingBox().minY + getBoundingBox().maxY) / 2.0, getZ());
         move(MoverType.SELF, getDeltaMovement());
         setDeltaMovement(getDeltaMovement().multiply(0.98, onGround() ? 0 : 0.98, 0.98));
     }

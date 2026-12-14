@@ -1,12 +1,17 @@
 {
   "criteria": {
-    "has_item": {
+    "has_items": {
       "trigger": "minecraft:inventory_changed",
       "conditions": {
         "items": [
           {
             "items": [
-              "minecraft:stone"
+              "slimycircuits:redstone_paste"
+            ]
+          },
+          {
+            "items": [
+              "slimycircuits:slow_ooze"
             ]
           }
         ]
@@ -21,7 +26,7 @@
   },
   "requirements": [
     [
-      "has_item",
+      "has_items",
       "has_recipe"
     ]
   ],
@@ -29,5 +34,15 @@
     "recipes": [
       "slimycircuits:triple_ooze"
     ]
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:triple_ooze"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:slow_ooze"
+    }
+  ]
 }

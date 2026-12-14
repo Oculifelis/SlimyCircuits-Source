@@ -21,5 +21,11 @@
   "result": {
     "id": "slimycircuits:hold_switch",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:hold_switch"
+    }
+  ]
 }

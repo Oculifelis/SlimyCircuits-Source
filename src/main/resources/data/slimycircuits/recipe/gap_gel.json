@@ -18,5 +18,11 @@
   "result": {
     "id": "slimycircuits:gap_gel",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:gap_gel"
+    }
+  ]
 }

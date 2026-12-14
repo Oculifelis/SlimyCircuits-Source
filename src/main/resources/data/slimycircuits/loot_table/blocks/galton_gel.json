@@ -16,5 +16,11 @@
       ]
     }
   ],
-  "random_sequence": "slimycircuits:blocks/galton_gel"
+  "random_sequence": "slimycircuits:blocks/galton_gel",
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:galton_gel"
+    }
+  ]
 }

@@ -51,6 +51,18 @@ public enum Part {
 
     public static final Part[] ALL = values();
 
+    /**
+     * Creative tab order, after paste, repeater and comparator: sensors, logic, timing and wireless, analog and math,
+     * then living and chaos parts. Lists every part once.
+     */
+    public static final Part[] CREATIVE_ORDER = {
+            RAIN, THUNDER, LIGHT_SENSOR,
+            AND, OR, XOR, NAND, NOR, XNOR, NOT, SR, TOGGLE, COUNTER, MUX, SWITCHABLE_GATE, ENCODER, ROTARY,
+            CLOCK, ACLOCK, FAST, SLOW, TIMER, PULSE, SYNC, TX, RX,
+            ANALOG_MATH, SPLIT_GEL, ECHO_BLOB, FADE_GEL, GAP_GEL, RATE_GEL, BEAT_MIXER, BEAT_FOLLOWER,
+            SLOW_OOZE, TRIPLE_OOZE, SPARK_BLOB, AXON_STRIP, BIT_STRIP, LICHEN_TILE, MEMORY_VEIN, BOING_GEL, RIPPLE_SKIN,
+            BOUNCE_BLOB, FIREFLY_GEL, GLOOP_HUNT, BENJO_BLOB, DRIP_OSCILLATOR, SNAP_GEL, SEGMENT_DRIP, RANDOM};
+
     /** True when the part has settings changed by right-click. */
     public boolean hasSetting() {
         return this == CLOCK || this == ACLOCK || this == SLOW || this == ROTARY || this == TX || this == RX
@@ -60,6 +72,14 @@ public enum Part {
     }
 
     /** Number of values the setting cycles through. */
+    /** True when a data pack sets how many settings this part has (see {@link CircuitTimings#settingCount}). */
+    public boolean packSettings() {
+        return switch (this) {
+            case CLOCK, ACLOCK, SLOW, TIMER, FADE_GEL, BOING_GEL, RATE_GEL, SLOW_OOZE, TRIPLE_OOZE -> true;
+            default -> false;
+        };
+    }
+
     public int settingCount() {
         return switch (this) {
             case CLOCK, ACLOCK, SLOW -> 4;

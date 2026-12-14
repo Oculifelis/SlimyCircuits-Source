@@ -8,6 +8,9 @@ import com.slimycircuits.core.Net;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
@@ -34,7 +37,13 @@ public class CircuitBlock extends BaseEntityBlock {
 
     public CircuitBlock(Properties props) {
         super(props);
+        registerDefaultState(stateDefinition.any().setValue(CircuitBE.TICKING, true));
         Circuits.BLOCK = this;
+    }
+
+    @Override
+    protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(CircuitBE.TICKING);
     }
 
     @Override
@@ -54,7 +63,28 @@ public class CircuitBlock extends BaseEntityBlock {
 
     @Override
     protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
-        return Shapes.empty();
+        return level.getBlockEntity(pos) instanceof CircuitBE be ? Interact.collision(be) : Shapes.empty();
+    }
+
+    @Override
+    protected boolean canBeReplaced(BlockState state, BlockPlaceContext ctx) {
+        BlockEntity be = ctx.getLevel().getBlockEntity(ctx.getClickedPos());
+        if (be instanceof CircuitBE c && Interact.covered(c)) return false;
+        if (!super.canBeReplaced(state, ctx)) return false;
+        Interact.creativeClear(ctx.getLevel(), ctx.getClickedPos(), ctx.getPlayer());
+        return true;
+    }
+
+    @Override
+    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+        Interact.creativeClear(level, pos, player);
+        return super.playerWillDestroy(level, pos, state, player);
+    }
+
+    @Override
+    protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+        // A solve put off because it came too deep inside other updates.
+        Net.solveAround(level, pos);
     }
 
     @Override
@@ -70,6 +100,8 @@ public class CircuitBlock extends BaseEntityBlock {
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
         if (level.isClientSide) return null;
+        // Plain paste never needs the per-tick update; see CircuitBE.TICKING.
+        if (!state.getValue(CircuitBE.TICKING)) return null;
         return createTickerHelper(type, SlimyCircuits.CIRCUIT_BE.get(), (l, p, s, be) -> be.serverTick());
     }
 
@@ -120,13 +152,15 @@ public class CircuitBlock extends BaseEntityBlock {
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if (stack.getItem() instanceof CircuitItem) return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
         if (stack.getItem() instanceof BlockItem bi && Interact.acceptsCover(bi.getBlock())) {
+            // Already covered: let the slab act as a normal item instead of eating the click.
+            if (level.getBlockEntity(pos) instanceof CircuitBE c && Interact.covered(c)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
             if (level.isClientSide) return ItemInteractionResult.SUCCESS;
             String name = BuiltInRegistries.BLOCK.getKey(bi.getBlock()).toString();
             if (Interact.setCover(level, pos, name)) {
                 if (!player.isCreative()) stack.shrink(1);
                 return ItemInteractionResult.CONSUME;
             }
-            return ItemInteractionResult.FAIL;
+            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
         return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
     }

@@ -12,5 +12,15 @@
   "result": {
     "id": "slimycircuits:thunder_detector",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:thunder_detector"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:rain_detector"
+    }
+  ]
 }

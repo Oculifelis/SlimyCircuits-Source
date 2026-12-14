@@ -17,6 +17,12 @@
   ],
   "result": {
     "id": "slimycircuits:lichen_tile",
-    "count": 1
-  }
+    "count": 4
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:lichen_tile"
+    }
+  ]
 }

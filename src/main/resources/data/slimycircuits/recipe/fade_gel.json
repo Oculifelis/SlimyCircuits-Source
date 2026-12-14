@@ -18,5 +18,11 @@
   "result": {
     "id": "slimycircuits:fade_gel",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:fade_gel"
+    }
+  ]
 }

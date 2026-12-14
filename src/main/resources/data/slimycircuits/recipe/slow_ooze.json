@@ -18,5 +18,11 @@
   "result": {
     "id": "slimycircuits:slow_ooze",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:slow_ooze"
+    }
+  ]
 }

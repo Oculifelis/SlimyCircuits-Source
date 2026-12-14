@@ -18,5 +18,11 @@
   "result": {
     "id": "slimycircuits:bit_strip",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:bit_strip"
+    }
+  ]
 }

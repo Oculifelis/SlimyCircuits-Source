@@ -1,5 +1,6 @@
 package com.slimycircuits.mod;
 
+import com.slimycircuits.core.Interact;
 import com.slimycircuits.core.CircuitBE;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -27,7 +28,7 @@ public class CircuitEntity extends CircuitBE {
         super.loadAdditional(tag, registries);
         unpackFaces(tag.getIntArray("faces"));
         if (tag.contains("face_extra")) unpackExtra(tag.getIntArray("face_extra"));
-        cover = tag.contains("cover") ? tag.getString("cover") : null;
+        cover = tag.contains("cover") ? Interact.cleanCover(tag.getString("cover")) : null;
     }
 
     @Override

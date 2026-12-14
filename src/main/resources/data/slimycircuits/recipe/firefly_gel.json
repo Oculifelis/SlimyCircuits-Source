@@ -17,6 +17,12 @@
   ],
   "result": {
     "id": "slimycircuits:firefly_gel",
-    "count": 1
-  }
+    "count": 4
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:firefly_gel"
+    }
+  ]
 }

@@ -41,6 +41,7 @@ public final class PlacePreview {
         ItemStack stack = mc.player.getMainHandItem();
         if (!(stack.getItem() instanceof CircuitItem)) stack = mc.player.getItemInHand(InteractionHand.OFF_HAND);
         if (!(stack.getItem() instanceof CircuitItem item)) return;
+        if (!com.slimycircuits.core.FundLink.hologram()) return;
         int avail = mc.player.isCreative() ? 64 : stack.getCount();
         Interact.Preview p = Interact.preview(mc.level, mc.player, hit.getBlockPos(), hit.getDirection(), hit.getLocation(), item.kind(), item.part(), avail);
         if (p == null) return;
@@ -54,7 +55,7 @@ public final class PlacePreview {
         RenderType type = RenderType.entityTranslucent(InventoryMenu.BLOCK_ATLAS);
         VertexConsumer vc = buffers.getBuffer(type);
         var atlas = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
-        float a = Mesh.GHOST[3];
+        float a = com.slimycircuits.core.FundLink.hologramOpacity();
         for (Mesh.Quad q : quads) {
             TextureAtlasSprite sp = atlas.apply(ResourceLocation.parse(q.sprite));
             for (int pass = 0; pass < 2; pass++) {

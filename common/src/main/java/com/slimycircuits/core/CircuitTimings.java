@@ -29,13 +29,25 @@ public final class CircuitTimings {
     public final int encoderClockTicks, encoderGlideTicks, analogMathOp, analogMathCut, echoDelayTicks, echoStretchTicks,
             echoFeedbackPercent, echoGainPercent, echoClip, splitPercent, lightRange, lightRiseTicks, lightFallTicks;
     /** Wild part settings, optional in packs like the living ones. */
+    /** Highest Boing Gel decay a pack may set, so every ring dies out. */
+    public static final int BOING_MAX_DECAY = 98;
+    /** Split Gel dial steps, in percent, picked by sneak-use. */
+    public final int[] splitDial;
     public final int[] bounceCounts, fireflyPeriods, fireflyCoupling, rateWindows, snapCrush, segmentLevels, segmentTicks, galtonRows;
     public final int[][] snapSets;
     public final int rippleStepTicks, rippleSpeedPercent, rippleDampPercent, rippleMaxTiles, bouncePercent, bounceFirstGap,
             fireflyFlashTicks, gloopCycleSeconds, gloopFoodPercent, gloopCullPercent, benjoATicks, benjoBTicks, benjoModPercent,
             benjoHoldTicks, dripSlowTicks, dripFastTicks, dripPulseTicks, snapFreeTicks, galtonPulseTicks;
 
+    /** The pack file this was read from, sent as is to players so their readouts match the server. */
+    public final String source;
+    /** Timings the server sent this client; null until it does. */
+    public static volatile CircuitTimings synced;
+    /** Server config caps on spreading parts (0 means only the pack limit applies). */
+    public static volatile java.util.function.IntSupplier rippleCap = () -> 0, lichenCap = () -> 0;
+
     private CircuitTimings(JsonObject json) {
+        source = json.toString();
         clock = values(json, "clock_half_ticks");
         advanced = values(json, "advanced_period_ticks");
         slow = values(json, "slow_repeater_ticks");
@@ -58,8 +70,10 @@ public final class CircuitTimings {
         followerStartTicks = Math.min(followerMaxTicks, Math.max(2, single(json, "follower_start_ticks", 20)));
         followerLockPercent = Math.min(200, single(json, "follower_lock_percent", 35));
         followerPhasePercent = Math.min(100, single(json, "follower_phase_percent", 50));
-        boingDecay = ranged(json, "boing_decay_percent", new int[] {60, 80, 90, 100}, 1, 100, 0);
-        boingStepDegrees = Math.min(180, single(json, "boing_step_degrees", 180));
+        // A ring that never decays would resend its level every tick forever, so decay stops short of 100%.
+        boingDecay = ranged(json, "boing_decay_percent", new int[] {60, 80, 90, 95}, 1, 100, 0).clone();
+        for (int i = 0; i < boingDecay.length; i++) boingDecay[i] = Math.min(BOING_MAX_DECAY, boingDecay[i]);
+        boingStepDegrees = Math.min(180, single(json, "boing_step_degrees", 90));
         boingPitchLow = Math.min(200, single(json, "boing_pitch_low_percent", 50));
         boingPitchHigh = Math.min(200, single(json, "boing_pitch_high_percent", 200));
         gateOps = ops(json, "switchable_gate_ops");
@@ -74,6 +88,7 @@ public final class CircuitTimings {
         echoGainPercent = Math.min(400, single(json, "echo_distort_gain_percent", 150));
         echoClip = Math.min(15, single(json, "echo_distort_clip", 12));
         splitPercent = Math.min(100, single(json, "split_percent", 50));
+        splitDial = ranged(json, "split_dial_percent", new int[] {25, 50, 75}, 0, 100, 0);
         lightRange = Math.min(8, single(json, "light_sensor_range", 2));
         lightRiseTicks = single(json, "light_sensor_rise_ticks", 2);
         lightFallTicks = single(json, "light_sensor_fall_ticks", 20);
@@ -210,12 +225,35 @@ public final class CircuitTimings {
     }
 
     public static CircuitTimings of(Level level) {
-        return BY_PACKS.computeIfAbsent(level.getServer().getResourceManager(), CircuitTimings::read);
+        return of(level.getServer());
+    }
+
+    public static CircuitTimings of(net.minecraft.server.MinecraftServer server) {
+        return BY_PACKS.computeIfAbsent(server.getResourceManager(), CircuitTimings::read);
+    }
+
+    /** Timings rebuilt from {@link #source}. */
+    public static CircuitTimings fromJson(String json) {
+        return new CircuitTimings(JsonParser.parseString(json).getAsJsonObject());
+    }
+
+    /** Ripple Skin tile limit: the pack value, lowered by the server config cap when one is set. */
+    public int rippleLimit() {
+        int cap = rippleCap.getAsInt();
+        return cap > 0 ? Math.min(rippleMaxTiles, cap) : rippleMaxTiles;
+    }
+
+    /** Lichen tile limit: the pack value, lowered by the server config cap when one is set. */
+    public int lichenLimit() {
+        int cap = lichenCap.getAsInt();
+        return cap > 0 ? Math.min(lichenMaxTiles, cap) : lichenMaxTiles;
     }
 
     /** Timings for readouts. A client with no server at hand shows the timings the mod ships with. */
     public static CircuitTimings forDisplay(Level level) {
         if (level != null && level.getServer() != null) return of(level);
+        CircuitTimings sent = synced;
+        if (sent != null) return sent;
         if (builtIn == null) builtIn = readBuiltIn();
         return builtIn;
     }

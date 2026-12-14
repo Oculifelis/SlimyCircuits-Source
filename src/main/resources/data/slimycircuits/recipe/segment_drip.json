@@ -21,5 +21,11 @@
   "result": {
     "id": "slimycircuits:segment_drip",
     "count": 2
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:segment_drip"
+    }
+  ]
 }

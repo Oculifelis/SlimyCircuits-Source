@@ -1,0 +1,37 @@
+{
+  "display": {
+    "icon": {
+      "id": "slimycircuits:redstone_paste"
+    },
+    "title": {
+      "translate": "advancements.slimycircuits.root.title"
+    },
+    "description": {
+      "translate": "advancements.slimycircuits.root.description"
+    },
+    "frame": "task",
+    "show_toast": false,
+    "announce_to_chat": false,
+    "hidden": false,
+    "background": "minecraft:textures/gui/advancements/backgrounds/stone.png"
+  },
+  "criteria": {
+    "has_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "slimycircuits:redstone_paste"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_item"
+    ]
+  ]
+}
