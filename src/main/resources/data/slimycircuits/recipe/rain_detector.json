@@ -9,5 +9,12 @@
   "result": {
     "id": "slimycircuits:rain_detector",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:rain_detector"
+    }
+  ]
 }

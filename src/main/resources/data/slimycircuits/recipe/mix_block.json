@@ -11,5 +11,12 @@
   "result": {
     "id": "slimycircuits:mix_block",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:mix_block"
+    }
+  ]
 }

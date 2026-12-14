@@ -7,7 +7,11 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.block.SlabBlock;
 
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
@@ -28,23 +32,55 @@ public final class Interact {
     public static Function<Face, ItemStack> DROP;
     /** Item for a cover, given its registry name. Set by the registration code. */
     public static Function<String, ItemStack> COVER_ITEM;
+    /** Shows a short line above the hotbar. Set by the registration code. */
+    public static BiConsumer<Player, Component> NOTIFY;
+    /** Server setting: show a changed part's setting above the hotbar. */
+    public static java.util.function.BooleanSupplier ACTIONBAR = () -> true;
+    /** New paste also lays the arms that join it to paste next to it (the auto_connect setting). */
+    public static java.util.function.BooleanSupplier AUTO_CONNECT = () -> true;
 
     private static final double THICK = 2.0 / 16.0;
     private static final double CENTRE = 2.5 / 16.0;
 
     /** Plate box for the face whose support lies in direction s, in block-local coordinates. */
     public static AABB plate(int s) {
+        return box(s, THICK);
+    }
+
+    /** Box of the given thickness lying against the support in direction s, in block-local coordinates. */
+    public static AABB box(int s, double t) {
         return switch (s) {
-            case 0 -> new AABB(0, 0, 0, 1, THICK, 1);
-            case 1 -> new AABB(0, 1 - THICK, 0, 1, 1, 1);
-            case 2 -> new AABB(0, 0, 0, 1, 1, THICK);
-            case 3 -> new AABB(0, 0, 1 - THICK, 1, 1, 1);
-            case 4 -> new AABB(0, 0, 0, THICK, 1, 1);
-            default -> new AABB(1 - THICK, 0, 0, 1, 1, 1);
+            case 0 -> new AABB(0, 0, 0, 1, t, 1);
+            case 1 -> new AABB(0, 1 - t, 0, 1, 1, 1);
+            case 2 -> new AABB(0, 0, 0, 1, 1, t);
+            case 3 -> new AABB(0, 0, 1 - t, 1, 1, 1);
+            case 4 -> new AABB(0, 0, 0, t, 1, 1);
+            default -> new AABB(1 - t, 0, 0, 1, 1, 1);
         };
     }
 
+    /** A saved cover name, or null when edited data left something that is not a block id. */
+    public static String cleanCover(String name) {
+        return Face.cleanCover(name);
+    }
+
+    /** True when a slab cover sits over the single face of this space. */
+    public static boolean covered(CircuitBE be) {
+        return be != null && be.cover != null && be.count() == 1 && be.firstIndex() >= 0;
+    }
+
+    /** Half-block box of a slab cover, against the support of the covered face. */
+    public static VoxelShape coverShape(CircuitBE be) {
+        return Shapes.create(box(be.firstIndex(), 0.5));
+    }
+
+    /** What entities bump into: the slab of a cover, nothing for bare paste and parts. */
+    public static VoxelShape collision(CircuitBE be) {
+        return covered(be) ? coverShape(be) : Shapes.empty();
+    }
+
     public static VoxelShape shape(CircuitBE be) {
+        if (covered(be)) return coverShape(be);
         VoxelShape out = Shapes.empty();
         for (int i = 0; i < 6; i++) {
             if (be.face(i) != null) out = Shapes.or(out, Shapes.create(plate(i)));
@@ -54,6 +90,8 @@ public final class Interact {
 
     private static boolean sturdy(Level level, BlockPos pos, Direction support) {
         BlockPos sp = pos.relative(support);
+        // An unloaded support is not a missing one: keep the face until its chunk is back.
+        if (!level.hasChunkAt(sp)) return true;
         BlockState st = level.getBlockState(sp);
         return st.isFaceSturdy(level, sp, support.getOpposite());
     }
@@ -258,8 +296,9 @@ public final class Interact {
             out.mainSide = s;
             out.faces[s] = change;
             out.pasteCost = cur == null ? Math.max(1, Integer.bitCount(added)) : Integer.bitCount(added);
+            boolean joins = AUTO_CONNECT.getAsBoolean();
             for (Direction edge : Dirs.plane(sup)) {
-                if (!change.hasArm(edge)) continue;
+                if (!joins || !change.hasArm(edge)) continue;
                 BlockPos across = pos.relative(edge);
                 join(level, out, across, sup, edge.getOpposite());
                 join(level, out, pos, edge, sup);
@@ -267,7 +306,15 @@ public final class Interact {
                     join(level, out, pos.relative(sup).relative(edge), edge.getOpposite(), sup.getOpposite());
                 }
             }
-            return out.pasteCost <= avail ? out : null;
+            if (out.pasteCost <= avail) return out;
+            // Not enough paste for the joins: lay just the new arms, the neighbours can be joined later.
+            int own = cur == null ? Math.max(1, Integer.bitCount(added)) : Integer.bitCount(added);
+            if (own > avail) return null;
+            Preview bare = new Preview(pos);
+            bare.mainSide = s;
+            bare.faces[s] = change;
+            bare.pasteCost = own;
+            return bare;
         }
         if (cur != null) return null;
         Direction front = Dirs.bestInPlane(sup, pl.getLookAngle());
@@ -374,37 +421,51 @@ public final class Interact {
         return true;
     }
 
-    /** Right click with an empty hand: cycle the setting of the face under the cursor. */
+    /** Right click with an empty hand: cycle the setting of the face under the cursor. Sneaking steps it back. */
     public static boolean use(Level level, Player pl, BlockPos pos, Vec3 from, Vec3 to) {
         CircuitBE be = Circuits.at(level, pos);
         if (be == null || be.cover != null) return false;
         int s = pick(be, pos, from, to);
         if (s < 0) return false;
         Face f = be.faces[s];
+        boolean sneak = pl.isShiftKeyDown();
+        Part part = f.kind == Face.PART ? f.partType() : null;
+        CircuitTimings t = CircuitTimings.of(level);
         boolean changed = false;
         if (f.kind == Face.REPEATER) {
-            f.delay = f.delay % 4 + 1;
+            f.delay = sneak ? (f.delay + 2) % 4 + 1 : f.delay % 4 + 1;
             changed = true;
         } else if (f.kind == Face.COMPARATOR) {
             f.mode = 1 - f.mode;
             changed = true;
-        } else if (f.kind == Face.PART && pl.isShiftKeyDown() && (f.partType() == Part.SLOW_OOZE || f.partType() == Part.TRIPLE_OOZE)) {
+        } else if (sneak && (part == Part.SLOW_OOZE || part == Part.TRIPLE_OOZE)) {
             // Sneak-use nudges the orbit instead of changing the pace.
             f.setD(0, f.getD(0) + Living.OOZE_NUDGE);
             be.setChanged();
+            click(level, pos, true);
             return true;
-        } else if (f.kind == Face.PART && pl.isShiftKeyDown() && f.partType() == Part.SEGMENT_DRIP) {
+        } else if (sneak && part == Part.SEGMENT_DRIP) {
             // Sneak-use steps the segment's time; plain use picks ramp, hold or step.
             f.delay = f.delay % 4 + 1;
             changed = true;
-        } else if (f.kind == Face.PART && f.partType().hasSetting()) {
-            int choices = CircuitTimings.of(level).settingCount(f.partType());
-            f.setting = (Math.floorMod(f.setting, choices) + 1) % choices;
+        } else if (sneak && part == Part.ANALOG_MATH) {
+            // Sneak-use picks the operation; plain use picks math, invert or cut. Stored one higher so 0 keeps the pack default.
+            f.count = (Logic.analogOp(f, t) + 1) % Living.ANALOG_OPS.length + 1;
+            changed = true;
+        } else if (sneak && part == Part.SPLIT_GEL) {
+            // Sneak-use turns the percent dial; plain use flips invert.
+            int idx = f.count > 0 ? Math.floorMod(f.count - 1, t.splitDial.length) : -1;
+            for (int i = 0; idx < 0 && i < t.splitDial.length; i++) if (t.splitDial[i] == t.splitPercent) idx = i;
+            f.count = (idx + 1) % t.splitDial.length + 1;
+            changed = true;
+        } else if (part != null && part.hasSetting()) {
+            int choices = t.settingCount(part);
+            f.setting = Math.floorMod(Math.floorMod(f.setting, choices) + (sneak ? -1 : 1), choices);
             f.start = level.getGameTime();
             changed = true;
-            if (f.partType() == Part.LICHEN_TILE) {
+            if (part == Part.LICHEN_TILE) {
                 // One rule per patch: the whole connected patch follows the tile that was clicked.
-                for (BlockPos q : Logic.lichenPatch(level, pos, s, CircuitTimings.of(level).lichenMaxTiles)) {
+                for (BlockPos q : Logic.lichenPatch(level, pos, s, t.lichenLimit())) {
                     CircuitBE other = Circuits.at(level, q);
                     if (other == null || other == be) continue;
                     other.face(s).setting = f.setting;
@@ -416,9 +477,20 @@ public final class Interact {
             f.pending = -1;
             be.sync();
             level.updateNeighborsAt(pos, Circuits.BLOCK);
+            click(level, pos, sneak);
+            Component readout = CircuitInfo.setting(f, s, t);
+            if (readout != null && NOTIFY != null && ACTIONBAR.getAsBoolean()) NOTIFY.accept(pl, CircuitInfo.name(f).copy().append(" · ").append(readout));
         }
         return changed;
     }
+
+    /** A quiet click for a changed setting, a little lower when stepping back. */
+    private static void click(Level level, BlockPos pos, boolean back) {
+        level.playSound(null, pos, SoundEvents.COMPARATOR_CLICK, SoundSource.BLOCKS, CLICK_VOLUME, back ? 0.5F : 0.6F);
+    }
+
+    /** Volume of the setting click, well under the vanilla comparator's. */
+    public static final float CLICK_VOLUME = 0.25F;
 
     /** Drop every face whose support is gone. Returns true when the space emptied. */
     /** After the block is gone: wake the pieces around its neighbours too, so paste wrapped over an edge re-solves. */
@@ -430,7 +502,7 @@ public final class Interact {
     public static boolean checkSupport(Level level, BlockPos pos) {
         CircuitBE be = Circuits.at(level, pos);
         if (be == null) return false;
-        boolean any = false;
+        int dropped = 0;
         BlockPos dropPos = pos;
         for (int i = 0; i < 6; i++) {
             Face f = be.faces[i];
@@ -439,30 +511,44 @@ public final class Interact {
                 be.faces[i] = null;
                 dropPos = pos.relative(Dirs.D[i]);
                 if (DROP != null) RefundPile.drop(level, dropPos, DROP.apply(f));
-                any = true;
+                dropped |= 1 << i;
             }
         }
-        if (!any) return false;
+        if (dropped == 0) return false;
         if (be.count() == 0) {
             if (be.cover != null && COVER_ITEM != null) RefundPile.drop(level, dropPos, COVER_ITEM.apply(be.cover));
             be.cover = null;
+            // Removing the block updates its neighbours, and afterRemoved wakes the paste around them.
             level.removeBlock(pos, false);
-            Net.solveAround(level, pos);
             return true;
         }
         be.sync();
         Net.solveAround(level, pos);
+        // The faces that fell may have been powering blocks beside them or the block they lay on: tell those blocks.
+        level.updateNeighborsAt(pos, Circuits.BLOCK);
+        for (int i = 0; i < 6; i++) {
+            if ((dropped & 1 << i) != 0) level.updateNeighborsAt(pos.relative(Dirs.D[i]), Circuits.BLOCK);
+        }
         return false;
     }
 
     /** Give back everything when the block is replaced by something else. */
     public static void dropAll(Level level, BlockPos pos, CircuitBE be) {
+        // A creative player broke or built over the space this tick: clear it without drops, as vanilla does.
+        boolean give = be.noDropTick != level.getGameTime();
         for (int i = 0; i < 6; i++) {
             Face f = be.faces[i];
-            if (f != null && DROP != null) RefundPile.drop(level, pos, DROP.apply(f));
+            if (give && f != null && DROP != null) RefundPile.drop(level, pos, DROP.apply(f));
             be.faces[i] = null;
         }
-        if (be.cover != null && COVER_ITEM != null) RefundPile.drop(level, pos, COVER_ITEM.apply(be.cover));
+        if (give && be.cover != null && COVER_ITEM != null) RefundPile.drop(level, pos, COVER_ITEM.apply(be.cover));
         be.cover = null;
+    }
+
+    /** Mark the space as cleared by a creative player this tick, so {@link #dropAll} gives nothing back. */
+    public static void creativeClear(Level level, BlockPos pos, Player player) {
+        if (player == null || !player.getAbilities().instabuild) return;
+        CircuitBE be = Circuits.at(level, pos);
+        if (be != null) be.noDropTick = level.getGameTime();
     }
 }

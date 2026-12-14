@@ -9,5 +9,12 @@
   "result": {
     "id": "slimycircuits:rotary_switch",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:rotary_switch"
+    }
+  ]
 }

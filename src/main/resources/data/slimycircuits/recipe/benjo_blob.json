@@ -11,5 +11,12 @@
   "result": {
     "id": "slimycircuits:benjo_blob",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:benjo_blob"
+    }
+  ]
 }

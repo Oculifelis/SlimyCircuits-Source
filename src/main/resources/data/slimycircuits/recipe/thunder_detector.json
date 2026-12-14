@@ -8,5 +8,17 @@
   "result": {
     "id": "slimycircuits:thunder_detector",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:thunder_detector"
+    },
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:rain_detector"
+    }
+  ]
 }

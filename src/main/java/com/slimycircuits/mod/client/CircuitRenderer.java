@@ -19,6 +19,9 @@ import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.data.AtlasIds;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -32,6 +35,8 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 public class CircuitRenderer implements BlockEntityRenderer<CircuitEntity, CircuitRenderer.State> {
+    private static final int FULL_BRIGHT = 0xF000F0;
+
     public static final class State extends BlockEntityRenderState {
         public List<Mesh.Quad> quads = new ArrayList<>();
         public String cover;
@@ -40,6 +45,7 @@ public class CircuitRenderer implements BlockEntityRenderer<CircuitEntity, Circu
 
     /** Renderers are rebuilt on every resource reload, so the paste tint table is read here. */
     public CircuitRenderer(BlockEntityRendererProvider.Context ctx) {
+        com.slimycircuits.core.FundLink.applyClient();
         boolean contrast = Minecraft.getInstance().getResourcePackRepository().getSelectedIds().contains("high_contrast");
         var res = Minecraft.getInstance().getResourceManager().getResource(Identifier.fromNamespaceAndPath("slimycircuits", Mesh.TINT_FILE));
         if (res.isEmpty()) {
@@ -61,41 +67,60 @@ public class CircuitRenderer implements BlockEntityRenderer<CircuitEntity, Circu
     @Override
     public void extractRenderState(CircuitEntity be, State state, float partial, Vec3 camera, ModelFeatureRenderer.@Nullable CrumblingOverlay crumbling) {
         BlockEntityRenderer.super.extractRenderState(be, state, partial, camera, crumbling);
-        state.quads = Mesh.build(be);
+        state.quads = be.quads();
         state.cover = be.cover != null && be.count() == 1 ? be.cover : null;
         state.coverSide = be.firstIndex();
     }
 
-    private static Identifier texture(String sprite) {
-        Identifier id = Identifier.parse(sprite);
-        return Identifier.fromNamespaceAndPath(id.getNamespace(), "textures/" + id.getPath() + ".png");
+    /** The quad's block atlas sprite, looked up once and kept on the quad until the mesh is rebuilt. */
+    private static TextureAtlasSprite sprite(Mesh.Quad q) {
+        if (q.tex instanceof TextureAtlasSprite sp) return sp;
+        TextureAtlasSprite sp = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS).getSprite(Identifier.parse(q.sprite));
+        q.tex = sp;
+        return sp;
+    }
+
+    /** Both windings of each quad, so a face reads from either side of a thin layer. */
+    private static void put(PoseStack.Pose m, VertexConsumer vc, List<Mesh.Quad> quads, boolean glow, boolean glowing, int light) {
+        for (Mesh.Quad q : quads) {
+            if (glow && q.glow != glowing) continue;
+            TextureAtlasSprite sp = sprite(q);
+            for (int pass = 0; pass < 2; pass++) {
+                for (int k = 0; k < 4; k++) {
+                    int i = pass == 0 ? k : 3 - k;
+                    vc.addVertex(m, q.p[i * 3], q.p[i * 3 + 1], q.p[i * 3 + 2])
+                            .setColor(q.r, q.g, q.b, 1f)
+                            .setUv(sp.getU(q.uv[i * 2]), sp.getV(q.uv[i * 2 + 1]))
+                            .setOverlay(OverlayTexture.NO_OVERLAY)
+                            .setLight(light)
+                            .setNormal(m, q.nx * (1 - 2 * pass), q.ny * (1 - 2 * pass), q.nz * (1 - 2 * pass));
+                }
+            }
+        }
     }
 
     @Override
     public void submit(State state, PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {
-        for (Mesh.Quad q : state.quads) {
-            Identifier tex = texture(q.sprite);
+        List<Mesh.Quad> quads = state.quads;
+        if (!quads.isEmpty()) {
+            // Every sprite is on the block atlas, so the whole block goes out as one draw (two with the glow setting on).
+            boolean glow = com.slimycircuits.core.FundLink.glow() && quads.stream().anyMatch(q -> q.glow);
             int light = state.lightCoords;
-            collector.submitCustomGeometry(pose, RenderTypes.entityCutout(tex), (PoseStack.Pose m, VertexConsumer vc) -> {
-                for (int pass = 0; pass < 2; pass++) {
-                    for (int k = 0; k < 4; k++) {
-                        int i = pass == 0 ? k : 3 - k;
-                        vc.addVertex(m, q.p[i * 3], q.p[i * 3 + 1], q.p[i * 3 + 2])
-                                .setColor(q.r, q.g, q.b, 1f)
-                                .setUv(q.uv[i * 2], q.uv[i * 2 + 1])
-                                .setOverlay(OverlayTexture.NO_OVERLAY)
-                                .setLight(light)
-                                .setNormal(m, q.nx, q.ny, q.nz);
-                    }
-                }
-            });
+            collector.submitCustomGeometry(pose, RenderTypes.entityCutout(TextureAtlas.LOCATION_BLOCKS),
+                    (PoseStack.Pose m, VertexConsumer vc) -> put(m, vc, quads, glow, false, light));
+            if (glow) {
+                collector.submitCustomGeometry(pose, com.fundamentum.client.Emissive.solid(TextureAtlas.LOCATION_BLOCKS),
+                        (PoseStack.Pose m, VertexConsumer vc) -> put(m, vc, quads, true, true, FULL_BRIGHT));
+            }
         }
         if (state.cover != null) submitCover(state, pose, collector);
     }
 
     /** The slab cover: the slab's own block model as a bottom slab, turned to lie on the supported side. */
     private void submitCover(State state, PoseStack pose, SubmitNodeCollector collector) {
-        Block b = BuiltInRegistries.BLOCK.getValue(Identifier.parse(state.cover));
+        Identifier id = Identifier.tryParse(state.cover);
+        if (id == null) return;
+        Block b = BuiltInRegistries.BLOCK.getValue(id);
         BlockState st = b instanceof SlabBlock ? b.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM)
                 : Blocks.STONE_SLAB.defaultBlockState();
         Direction s = Direction.values()[state.coverSide];

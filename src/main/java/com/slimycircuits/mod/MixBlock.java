@@ -1,13 +1,17 @@
 package com.slimycircuits.mod;
 
 import com.mojang.serialization.MapCodec;
+import com.slimycircuits.core.CircuitInfo;
 import com.slimycircuits.core.CircuitTimings;
 import com.slimycircuits.core.MixMatrix;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -27,6 +31,7 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Mix Block: inputs left, back and right, outputs top, front and bottom. The front face is a 3x3 grid, one cell per
  * crosspoint (columns are inputs, rows are outputs); right-clicking a cell steps its weight through the pack list.
+ * Sneak-right-click with an empty hand shows the whole matrix and changes nothing.
  */
 public class MixBlock extends BaseEntityBlock {
     public static final MapCodec<MixBlock> CODEC = simpleCodec(MixBlock::new);
@@ -87,17 +92,29 @@ public class MixBlock extends BaseEntityBlock {
         return new int[] {row, col};
     }
 
+    /** Blocks and circuit pastes in hand place as usual instead of changing a setting. */
+    @Override
+    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        if (stack.getItem() instanceof CircuitItem || stack.getItem() instanceof BlockItem) return InteractionResult.PASS;
+        return super.useItemOn(stack, state, level, pos, player, hand, hit);
+    }
+
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (player.isShiftKeyDown()) {
+            if (level.isClientSide()) return InteractionResult.SUCCESS;
+            if (level.getBlockEntity(pos) instanceof MixBlockEntity be) player.sendOverlayMessage(CircuitInfo.mixSummary(be.state));
+            return InteractionResult.CONSUME;
+        }
         int[] c = cell(state.getValue(FACING), pos, hit.getDirection(), hit.getLocation());
         if (c == null) return InteractionResult.PASS;
         if (level.isClientSide()) return InteractionResult.SUCCESS;
         if (!(level.getBlockEntity(pos) instanceof MixBlockEntity be)) return InteractionResult.PASS;
         int w = CircuitTimings.of(level).nextMixWeight(be.state.get(c[0], c[1]));
         be.state.set(c[0], c[1], w);
-        be.setChanged();
+        be.sync();
         be.serverTick(state);
-        player.sendOverlayMessage(Component.translatable("slimycircuits.mix.cell",
+        if (com.slimycircuits.core.Interact.ACTIONBAR.getAsBoolean()) player.sendOverlayMessage(Component.translatable("slimycircuits.mix.cell",
                 Component.translatable("slimycircuits.mix.in." + INPUTS[c[1]]),
                 Component.translatable("slimycircuits.mix.out." + OUTPUTS[c[0]]), w));
         return InteractionResult.CONSUME;
@@ -108,10 +125,25 @@ public class MixBlock extends BaseEntityBlock {
         return new MixBlockEntity(pos, state);
     }
 
+    /**
+     * No per-tick update: the block looks at its inputs one tick after a neighbour changes, the same delay the
+     * old every-tick check had.
+     */
     @Override
-    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        if (level.isClientSide()) return null;
-        return createTickerHelper(type, SlimyCircuits.MIX_BLOCK_BE.get(), (l, p, s, be) -> be.serverTick(s));
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState old, boolean moving) {
+        super.onPlace(state, level, pos, old, moving);
+        if (!level.isClientSide() && old.getBlock() != this) level.scheduleTick(pos, this, 1);
+    }
+
+    @Override
+    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, net.minecraft.world.level.redstone.Orientation orientation, boolean moving) {
+        if (!level.isClientSide()) level.scheduleTick(pos, this, 1);
+    }
+
+    @Override
+    protected void tick(BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, net.minecraft.util.RandomSource random) {
+        if (!(level.getBlockEntity(pos) instanceof MixBlockEntity be)) return;
+        be.serverTick(state);
     }
 
     @Override

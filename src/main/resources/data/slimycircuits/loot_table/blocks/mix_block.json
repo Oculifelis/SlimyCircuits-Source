@@ -16,5 +16,12 @@
       ]
     }
   ],
-  "random_sequence": "slimycircuits:blocks/mix_block"
+  "random_sequence": "slimycircuits:blocks/mix_block",
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:mix_block"
+    }
+  ]
 }

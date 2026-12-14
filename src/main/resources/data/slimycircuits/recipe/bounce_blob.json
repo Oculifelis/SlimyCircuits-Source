@@ -11,5 +11,12 @@
   "result": {
     "id": "slimycircuits:bounce_blob",
     "count": 1
-  }
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:bounce_blob"
+    }
+  ]
 }

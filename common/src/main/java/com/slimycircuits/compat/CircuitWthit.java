@@ -1,8 +1,9 @@
 package com.slimycircuits.compat;
 
-import com.slimycircuits.core.CircuitBE;
-import com.slimycircuits.core.CircuitInfo;
 import com.slimycircuits.mod.CircuitBlock;
+import com.slimycircuits.mod.GaltonBlock;
+import com.slimycircuits.mod.HoldSwitchBlock;
+import com.slimycircuits.mod.MixBlock;
 import mcp.mobius.waila.api.IBlockAccessor;
 import mcp.mobius.waila.api.IBlockComponentProvider;
 import mcp.mobius.waila.api.IClientRegistrar;
@@ -12,10 +13,19 @@ import mcp.mobius.waila.api.IWailaClientPlugin;
 
 public final class CircuitWthit implements IWailaClientPlugin, IBlockComponentProvider {
     @Override
-    public void register(IClientRegistrar registration) { registration.body(this, CircuitBlock.class); }
+    public void register(IClientRegistrar registration) {
+        // switched off in the settings file: no readout at all
+        if (!com.slimycircuits.core.Group.WTHIT.on()) return;
+        registration.body(this, CircuitBlock.class);
+        if (com.slimycircuits.core.Group.FULL_BLOCKS.on()) {
+            registration.body(this, HoldSwitchBlock.class);
+            registration.body(this, MixBlock.class);
+            registration.body(this, GaltonBlock.class);
+        }
+    }
 
     @Override
     public void appendBody(ITooltip tooltip, IBlockAccessor accessor, IPluginConfig config) {
-        if (accessor.getBlockEntity() instanceof CircuitBE be) CircuitInfo.lines(be).forEach(tooltip::addLine);
+        CircuitReadout.lines(accessor.getBlockEntity()).forEach(tooltip::addLine);
     }
 }

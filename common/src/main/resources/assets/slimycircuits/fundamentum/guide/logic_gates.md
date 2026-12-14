@@ -7,11 +7,11 @@ order: 5
 ---
 # Logic gates
 
-Gates sit on any face like a repeater. The two sides are inputs and the front is the output at full strength. AND, OR and XOR switch on by their rule, and NAND, NOR and XNOR give the opposite. NOT reads the back. All switch after 2 game ticks.
+Gates sit on any face like a repeater. The two sides are the inputs. The front gives the output at full strength. AND, OR and XOR switch on by their rule, and NAND, NOR and XNOR give the opposite. NOT reads the back. All switch after 2 game ticks.
 
 The R-S Flip-Flop turns on from a signal on its left side and off from a signal on its right side. Reset wins when both are on.
 
-The Rain Detector and Thunder Detector are on while that weather is happening and the sky is open above. The Redstone Clock pulses with a period picked by right click: 10, 20, 30 or 40 ticks per half. A powered back stops it.
+The Rain Detector and Thunder Detector are on during that weather while the sky above is open. The Redstone Clock pulses with a period picked by right click: 10, 20, 30 or 40 ticks per half. A powered back stops it.
 
 The Advanced Redstone Clock gives a 2 tick pulse once every 1, 2, 3 or 4 seconds. The Fast Repeater passes its back signal after 1 tick. The Slow Repeater waits 1 to 4 seconds, set by right click. The Rotary Switch sends its back signal to the front, left or right output.
 
