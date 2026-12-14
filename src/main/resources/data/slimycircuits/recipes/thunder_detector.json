@@ -12,5 +12,15 @@
   "result": {
     "item": "slimycircuits:thunder_detector",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:thunder_detector"
+    },
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:rain_detector"
+    }
+  ]
 }

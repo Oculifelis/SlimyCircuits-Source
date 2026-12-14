@@ -52,7 +52,7 @@ public final class Logic {
     public static int input(Level level, BlockPos pos, int s, Direction d) {
         BlockPos q = pos.relative(d);
         if (!level.hasChunkAt(q)) return 0;
-        int v = level.getSignal(q, d);
+        int v = Circuits.sideSignal(level, q, d, s);
         CircuitBE nb = Circuits.at(level, q);
         if (nb != null) {
             Face pf = nb.face(s);
@@ -302,7 +302,8 @@ public final class Logic {
                 if (p == Part.TRIPLE_OOZE) outs = Face.withOut(outs, Dirs.side(sup, front, 1), Living.oozeLevelYZ(v[2]));
                 boolean moved = outs != f.outs;
                 applyOuts(level, pos, be, f, outs, x);
-                if (moved || now % 20 == 0) be.setChanged();
+                if (moved) be.setChanged();
+                else if (now % 20 == 0) be.markUnsaved();
             }
             case GAP_GEL -> {
                 int[] g = Living.gap(input(level, pos, s, Dirs.side(sup, front, 1)), input(level, pos, s, Dirs.side(sup, front, -1)));
@@ -320,7 +321,9 @@ public final class Logic {
                     }
                     if (v != f.getD(0)) {
                         f.setD(0, v);
-                        if (now % 20 == 0 || v == 0) be.setChanged();
+                        // Once a second the charge goes to clients for the readout.
+                        if (now % 20 == 0) be.sync();
+                        else if (v == 0) be.setChanged();
                     }
                 }
                 apply(level, pos, be, s, f, now < f.due ? 15 : 0);
@@ -388,7 +391,8 @@ public final class Logic {
                 if (n != g || fresh) {
                     f.setD(0, n);
                     f.aux |= 2;
-                    if (fresh || now % 20 == 0) be.setChanged();
+                    if (now % 20 == 0) be.sync();
+                    else if (fresh) be.setChanged();
                 }
                 apply(level, pos, be, s, f, Living.veinLevel(fwd, n));
             }
@@ -404,8 +408,12 @@ public final class Logic {
                     if (b && (f.aux & 2) == 0) cb = (cb + 1) & 15;
                 }
                 int count = ca | cb << 4, aux = (a ? 1 : 0) | (b ? 2 : 0);
-                if (count != f.count || aux != f.aux) {
+                if (count != f.count) {
+                    // The beat counts show in the readout, so a new count goes to clients too.
                     f.count = count;
+                    f.aux = aux;
+                    be.sync();
+                } else if (aux != f.aux) {
                     f.aux = aux;
                     be.setChanged();
                 }
@@ -439,7 +447,8 @@ public final class Logic {
                 f.setD(2, period);
                 f.count = odd ? 1 : 0;
                 if (in != ((f.aux & 1) != 0)) f.aux = in ? 1 : 0;
-                if (beat || now % 20 == 0) be.setChanged();
+                if (beat) be.setChanged();
+                else if (now % 20 == 0) be.markUnsaved();
                 int bits = Living.followerBits(phase, period, odd);
                 int main = (bits & 1) != 0 ? 15 : 0;
                 int outs = Face.withOut(0, front, main);
@@ -506,7 +515,7 @@ public final class Logic {
                 CircuitTimings t = CircuitTimings.of(level);
                 int a = input(level, pos, s, rear);
                 int b = input(level, pos, s, Dirs.side(sup, front, 1));
-                delayed(level, pos, be, s, f, Living.analogMath(f.setting, t.analogMathOp, a, b, t.analogMathCut), GATE_DELAY, now);
+                delayed(level, pos, be, s, f, Living.analogMath(f.setting, analogOp(f, t), a, b, t.analogMathCut), GATE_DELAY, now);
             }
             case ECHO_BLOB -> {
                 CircuitTimings t = CircuitTimings.of(level);
@@ -533,7 +542,7 @@ public final class Logic {
                 }
             }
             case SPLIT_GEL -> {
-                int v = Living.split(input(level, pos, s, rear), CircuitTimings.of(level).splitPercent, f.setting == 1);
+                int v = Living.split(input(level, pos, s, rear), splitPercent(f, CircuitTimings.of(level)), f.setting == 1);
                 int outs = Face.withOut(0, front, v);
                 outs = Face.withOut(outs, Dirs.side(sup, front, 1), v);
                 outs = Face.withOut(outs, Dirs.side(sup, front, -1), v);
@@ -576,14 +585,22 @@ public final class Logic {
                 CircuitTimings t = CircuitTimings.of(level);
                 double phase = f.getD(0);
                 if (!Double.isFinite(phase) || phase < 0) phase = 0;
-                phase += 1 / Living.dripPeriod(input(level, pos, s, rear), t.dripSlowTicks, t.dripFastTicks);
+                double period = Living.dripPeriod(input(level, pos, s, rear), t.dripSlowTicks, t.dripFastTicks);
+                phase += 1 / period;
                 if (phase >= 1) {
                     phase -= Math.floor(phase);
                     f.due = now + t.dripPulseTicks;
                     be.setChanged();
                 }
                 f.setD(0, phase);
-                if (now % 20 == 0) be.setChanged();
+                int ticks = (int) Math.round(period);
+                // The readout shows the period; resend only when it moves.
+                if (ticks != f.count) {
+                    f.count = ticks;
+                    be.sync();
+                } else if (now % 20 == 0) {
+                    be.markUnsaved();
+                }
                 int pulse = now < f.due ? 15 : 0;
                 applyOuts(level, pos, be, f, Face.withOut(Face.withOut(0, front, pulse), Dirs.side(sup, front, -1), Living.dripRamp(phase)), pulse);
             }
@@ -595,13 +612,16 @@ public final class Logic {
                 if (clock != ((f.aux & 1) != 0)) {
                     f.aux = clock ? 1 : 0;
                     if (clock) {
+                        long prev = f.getL(0);
+                        // The gap between the last two clock edges lets a slow clock hold its note until the next edge.
+                        f.setL(2, prev != 0 && now - prev <= Living.SNAP_MAX_GAP ? now - prev : 0);
                         f.count = snapped;
                         f.setL(0, now);
                     }
                     be.setChanged();
                 }
                 long last = f.getL(0);
-                boolean held = last != 0 && now - last < t.snapFreeTicks;
+                boolean held = last != 0 && now - last < Living.snapHold(t.snapFreeTicks, f.getL(2));
                 int out = held ? Math.min(15, f.count) : snapped;
                 if (out != f.power) be.setChanged();
                 apply(level, pos, be, s, f, out);
@@ -664,7 +684,7 @@ public final class Logic {
                     be.setChanged();
                 }
                 f.setD(0, phase);
-                if (now % 20 == 0) be.setChanged();
+                if (now % 20 == 0) be.markUnsaved();
                 int flash = now < f.due ? 15 : 0;
                 int outs = Face.withOut(0, front, (int) Math.round(Math.min(1, phase) * 15));
                 outs = Face.withOut(outs, left, flash);
@@ -696,7 +716,8 @@ public final class Logic {
                 f.setD(2, v[1]);
                 int prey = Living.gloopLevel(v[0], Living.GLOOP_PREY_FULL);
                 int outs = Face.withOut(Face.withOut(0, front, prey), Dirs.side(sup, front, -1), Living.gloopLevel(v[1], Living.GLOOP_PRED_FULL));
-                if (outs != f.outs || now % 20 == 0) be.setChanged();
+                if (outs != f.outs) be.setChanged();
+                else if (now % 20 == 0) be.markUnsaved();
                 applyOuts(level, pos, be, f, outs, prey);
             }
             case BENJO_BLOB -> {
@@ -731,20 +752,24 @@ public final class Logic {
                 }
                 f.setD(0, pa);
                 f.setD(2, pb);
-                if (now % 20 == 0) be.setChanged();
-                int main = a ? 15 : 0;
-                int outs = Face.withOut(Face.withOut(0, front, main), Dirs.side(sup, front, -1), Living.rungler(reg) * 15 / 7);
-                applyOuts(level, pos, be, f, outs, main);
+                if (now % 20 == 0) be.markUnsaved();
+                int main = a ? 15 : 0, stepped = Living.rungler(reg) * 15 / 7;
+                int outs = Face.withOut(Face.withOut(0, front, main), Dirs.side(sup, front, -1), stepped);
+                applyOuts(level, pos, be, f, outs, stepped);
             }
             case RIPPLE_SKIN -> {
-                boolean poke = partAt(level, pos.relative(rear), s, Part.RIPPLE_SKIN) == null ? input(level, pos, s, rear) > 0 : false;
+                int pokeLevel = ripplePoke(level, pos, s, front);
+                boolean poke = pokeLevel > 0;
                 if (poke != ((f.aux & 1) != 0)) {
                     f.aux ^= 1;
-                    if (poke) f.setD(0, input(level, pos, s, rear) / 15.0);
+                    if (poke) f.setD(0, pokeLevel / 15.0);
                     be.setChanged();
                 }
                 CircuitTimings t = CircuitTimings.of(level);
-                if (now % t.rippleStepTicks == 0 && f.getL(4) != now) stepRipple(level, pos, s, now, t);
+                if (now % t.rippleStepTicks == 0 && f.getL(4) != now) {
+                    if (rippleStill(level, pos, s, f, now)) f.setL(4, now);
+                    else stepRipple(level, pos, s, now, t);
+                }
                 int v = Living.rippleLevel(f.getD(0));
                 applyOuts(level, pos, be, f, Face.withOut(Face.withOut(0, sup, v), front, v), v);
             }
@@ -790,36 +815,89 @@ public final class Logic {
         return found;
     }
 
-    /** Step every tile of a Ripple Skin patch at once. Edges reflect: a missing neighbour counts as the tile itself. */
+    /**
+     * Strongest poke reaching a Ripple Skin tile: a signal on any side that is not another tile and not its own
+     * front (which it drives), or strong power in the block it lies on from anything but the tile itself.
+     */
+    private static int ripplePoke(Level level, BlockPos pos, int s, Direction front) {
+        int best = 0;
+        for (Direction d : Dirs.plane(Dirs.D[s])) {
+            if (d == front || partAt(level, pos.relative(d), s, Part.RIPPLE_SKIN) != null) continue;
+            best = Math.max(best, input(level, pos, s, d));
+        }
+        Direction sup = Dirs.D[s];
+        BlockPos support = pos.relative(sup);
+        if (level.hasChunkAt(support) && level.getBlockState(support).isRedstoneConductor(level, support)) {
+            best = Math.max(best, Circuits.strongInto(level, support, pos, true));
+        }
+        return best;
+    }
+
+    /** Height a Ripple Skin tile had before this tick's step: tiles already stepped this tick keep it as their previous height. */
+    private static double rippleBefore(Face f, long now) {
+        double u = f.getL(4) == now ? f.getD(2) : f.getD(0);
+        return Double.isFinite(u) ? u : 0;
+    }
+
+    /** A tile at rest with neighbours at rest stays at rest: no patch walk, no save and no resend. */
+    private static boolean rippleStill(Level level, BlockPos pos, int s, Face f, long now) {
+        if (f.getD(0) != 0 || f.getD(2) != 0) return false;
+        for (Direction d : Dirs.plane(Dirs.D[s])) {
+            Face n = partAt(level, pos.relative(d), s, Part.RIPPLE_SKIN);
+            if (n != null && rippleBefore(n, now) != 0) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Step every tile of a Ripple Skin patch at once. Edges reflect: a missing neighbour counts as the tile itself.
+     * Tiles already stepped this tick (a patch larger than the pack limit is walked in parts) are left out, so no
+     * tile ever steps twice. All new heights are worked out first; outputs and neighbour updates follow.
+     */
     private static void stepRipple(Level level, BlockPos pos, int s, long now, CircuitTimings t) {
-        List<BlockPos> patch = ripplePatch(level, pos, s, t.rippleMaxTiles);
+        List<BlockPos> patch = new ArrayList<>();
+        for (BlockPos q : ripplePatch(level, pos, s, t.rippleLimit())) {
+            Face f = partAt(level, q, s, Part.RIPPLE_SKIN);
+            if (f != null && f.getL(4) != now) patch.add(q);
+        }
         Direction[] plane = Dirs.plane(Dirs.D[s]);
-        Face[] faces = new Face[patch.size()];
-        for (int i = 0; i < faces.length; i++) faces[i] = Circuits.at(level, patch.get(i)).face(s);
-        double[] next = new double[faces.length];
-        for (int i = 0; i < faces.length; i++) {
-            double u = faces[i].getD(0), sum = 0;
-            if (!Double.isFinite(u)) u = 0;
+        int size = patch.size();
+        Face[] faces = new Face[size];
+        CircuitBE[] owners = new CircuitBE[size];
+        for (int i = 0; i < size; i++) {
+            owners[i] = Circuits.at(level, patch.get(i));
+            faces[i] = owners[i].face(s);
+        }
+        double[] next = new double[size];
+        for (int i = 0; i < size; i++) {
+            double u = rippleBefore(faces[i], now), sum = 0;
             for (Direction d : plane) {
                 Face n = partAt(level, patch.get(i).relative(d), s, Part.RIPPLE_SKIN);
-                double nu = n == null ? u : n.getD(0);
-                sum += Double.isFinite(nu) ? nu : 0;
+                sum += n == null ? u : rippleBefore(n, now);
             }
             double prev = faces[i].getD(2);
             next[i] = Living.ripple(u, Double.isFinite(prev) ? prev : u, sum, plane.length, t.rippleSpeedPercent, t.rippleDampPercent);
-            if (Math.abs(next[i]) < 1e-3) next[i] = 0;
+            if (!Double.isFinite(next[i]) || Math.abs(next[i]) < 1e-3) next[i] = 0;
         }
-        for (int i = 0; i < faces.length; i++) {
+        boolean[] moved = new boolean[size];
+        for (int i = 0; i < size; i++) {
             Face f = faces[i];
-            double u = f.getD(0);
-            f.setD(2, Double.isFinite(u) ? u : 0);
+            double u = rippleBefore(f, now);
+            moved[i] = u != 0 || f.getD(2) != 0 || next[i] != 0;
+            f.setD(2, u);
             f.setD(0, next[i]);
             f.setL(4, now);
-            CircuitBE be = Circuits.at(level, patch.get(i));
+        }
+        // Second pass: neighbour updates may change the world, so check each tile is still there first.
+        for (int i = 0; i < size; i++) {
+            BlockPos q = patch.get(i);
+            CircuitBE be = Circuits.at(level, q);
+            Face f = faces[i];
+            if (be != owners[i] || be.face(s) != f) continue;
             int v = Living.rippleLevel(next[i]);
             Direction sup = Dirs.D[s], front = Dirs.D[f.facing];
-            applyOuts(level, patch.get(i), be, f, Face.withOut(Face.withOut(0, sup, v), front, v), v);
-            be.setChanged();
+            applyOuts(level, q, be, f, Face.withOut(Face.withOut(0, sup, v), front, v), v);
+            if (moved[i]) be.setChanged();
         }
     }
 
@@ -951,14 +1029,18 @@ public final class Logic {
 
     /** Step a whole patch at once. A plain signal at the left or right of an edge tile counts as a live neighbour, which seeds the pattern. */
     private static void stepLichen(Level level, BlockPos pos, int s, long now) {
-        List<BlockPos> patch = lichenPatch(level, pos, s, CircuitTimings.of(level).lichenMaxTiles);
+        List<BlockPos> patch = lichenPatch(level, pos, s, CircuitTimings.of(level).lichenLimit());
         Face self = Circuits.at(level, pos).face(s);
         boolean rule150 = self.setting == 1;
         Direction[] plane = Dirs.plane(Dirs.D[s]);
-        boolean[] next = new boolean[patch.size()];
-        for (int i = 0; i < patch.size(); i++) {
+        int size = patch.size();
+        boolean[] next = new boolean[size];
+        Face[] faces = new Face[size];
+        CircuitBE[] owners = new CircuitBE[size];
+        for (int i = 0; i < size; i++) {
             BlockPos q = patch.get(i);
-            Face f = Circuits.at(level, q).face(s);
+            owners[i] = Circuits.at(level, q);
+            Face f = faces[i] = owners[i].face(s);
             Direction tileFront = Dirs.D[f.facing];
             int live = 0;
             for (Direction d : plane) {
@@ -969,21 +1051,44 @@ public final class Logic {
             }
             next[i] = Living.lichen((f.count & 1) != 0, live, rule150);
         }
-        for (int i = 0; i < patch.size(); i++) {
-            CircuitBE be = Circuits.at(level, patch.get(i));
-            Face f = be.face(s);
-            f.count = next[i] ? 1 : 0;
+        boolean[] flipped = new boolean[size];
+        for (int i = 0; i < size; i++) {
+            Face f = faces[i];
+            int count = next[i] ? 1 : 0;
+            flipped[i] = f.count != count;
+            f.count = count;
             f.setL(0, now);
+        }
+        // Second pass: neighbour updates may change the world, so check each tile is still there first.
+        for (int i = 0; i < size; i++) {
+            BlockPos q = patch.get(i);
+            CircuitBE be = Circuits.at(level, q);
+            Face f = faces[i];
+            if (be != owners[i] || be.face(s) != f) continue;
             int v = next[i] ? 15 : 0;
             Direction sup = Dirs.D[s], front = Dirs.D[f.facing];
-            applyOuts(level, patch.get(i), be, f, Face.withOut(Face.withOut(0, sup, v), front, v), v);
-            be.setChanged();
+            applyOuts(level, q, be, f, Face.withOut(Face.withOut(0, sup, v), front, v), v);
+            if (flipped[i]) be.setChanged();
         }
+    }
+
+    /** Analog Math operation: the one picked by sneak-use (stored one higher in the count), else the pack default. */
+    public static int analogOp(Face f, CircuitTimings t) {
+        return f.count > 0 ? Math.floorMod(f.count - 1, Living.ANALOG_OPS.length) : t.analogMathOp;
+    }
+
+    /** Split Gel percent: the dial step picked by sneak-use (stored one higher in the count), else the pack default. */
+    public static int splitPercent(Face f, CircuitTimings t) {
+        return f.count > 0 ? t.splitDial[Math.floorMod(f.count - 1, t.splitDial.length)] : t.splitPercent;
     }
 
     private static void markTx(Level level, int freq, long now) {
         synchronized (TX_LAST) {
-            long[] a = TX_LAST.computeIfAbsent(level, k -> new long[16]);
+            long[] a = TX_LAST.computeIfAbsent(level, k -> {
+                long[] fresh = new long[16];
+                Arrays.fill(fresh, -1L);
+                return fresh;
+            });
             a[freq] = now;
         }
     }
@@ -995,7 +1100,8 @@ public final class Logic {
     private static boolean txActive(Level level, int freq, long now) {
         synchronized (TX_LAST) {
             long[] a = TX_LAST.get(level);
-            return a != null && a[freq] != 0 && now - a[freq] <= 2;
+            // -1 means never sent, so a send on world tick 0 still counts; a stale future time never does.
+            return a != null && a[freq] >= 0 && now >= a[freq] && now - a[freq] <= 2;
         }
     }
 

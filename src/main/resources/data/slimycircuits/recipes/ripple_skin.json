@@ -17,6 +17,12 @@
   ],
   "result": {
     "item": "slimycircuits:ripple_skin",
-    "count": 1
-  }
+    "count": 8
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:ripple_skin"
+    }
+  ]
 }

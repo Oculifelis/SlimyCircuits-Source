@@ -1,0 +1,17 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "slimycircuits:hold_switch",
+      "required": false
+    },
+    {
+      "id": "slimycircuits:mix_block",
+      "required": false
+    },
+    {
+      "id": "slimycircuits:galton_gel",
+      "required": false
+    }
+  ]
+}

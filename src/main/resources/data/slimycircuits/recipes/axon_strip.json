@@ -17,6 +17,12 @@
   ],
   "result": {
     "item": "slimycircuits:axon_strip",
-    "count": 1
-  }
+    "count": 4
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:axon_strip"
+    }
+  ]
 }

@@ -18,5 +18,11 @@
   "result": {
     "item": "slimycircuits:rate_gel",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:rate_gel"
+    }
+  ]
 }

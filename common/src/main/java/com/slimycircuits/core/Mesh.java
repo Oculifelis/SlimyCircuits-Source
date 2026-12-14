@@ -18,11 +18,23 @@ public final class Mesh {
         public final float[] uv = new float[8];
         public float r = 1, g = 1, b = 1;
         public float nx, ny, nz;
+        /** Lit parts of the face: lit paste, lit torches and lamps, number readouts. Drawn full-bright when glow is on. */
+        public boolean glow;
+        /** The renderer's resolved sprite for {@link #sprite}, filled on first draw. Cleared with the cache on reload. */
+        public Object tex;
     }
+
+    /**
+     * Bumped whenever something that changes the built quads but not the faces changes: the tint table, a resource
+     * reload, the high-contrast option. Cached quads built under an older generation are rebuilt.
+     */
+    public static volatile int generation;
 
     /** Plate top height above the support, in blocks. */
     public static final float PLATE = 2f / 16f;
     public static final float TRAIL = 0.5f / 16f;
+    /** Height step between paste arms; four steps stay under the strength dots. */
+    private static final float ARM_STEP = 0.00025f;
 
     /** A rectangle of the sprite (texture coords 0..1) drawn at the same place on a face whose "up" is {@code up}. */
     private static void add(List<Quad> out, Direction s, Direction up, float h, String sprite, float x0, float y0, float x1, float y1, float[] tint) {
@@ -98,11 +110,18 @@ public final class Mesh {
         float[][] e = {{x0, y0, x1, y0}, {x1, y0, x1, y1}, {x1, y1, x0, y1}, {x0, y1, x0, y0}};
         for (float[] k : e) {
             float dx = k[2] - k[0], dy = k[3] - k[1];
-            // outward normal of this side in the support frame: (dy, -dx) rotated into world space
+            // outward normal of this side in the support frame: (dy, -dx) rotated into world space, made unit length
             float[] o = pt(s, up, h0, k[0] + dy, k[1] - dx);
             float[] c0 = pt(s, up, h0, k[0], k[1]);
+            float ox = o[0] - c0[0], oy = o[1] - c0[1], oz = o[2] - c0[2];
+            float len = (float) Math.sqrt(ox * ox + oy * oy + oz * oz);
+            if (len > 0) {
+                ox /= len;
+                oy /= len;
+                oz /= len;
+            }
             quad(out, sideSprite, pt(s, up, h1, k[0], k[1]), pt(s, up, h1, k[2], k[3]), pt(s, up, h0, k[2], k[3]), c0, sideUv,
-                    o[0] - c0[0], o[1] - c0[1], o[2] - c0[2], null);
+                    ox, oy, oz, null);
         }
     }
 
@@ -118,8 +137,14 @@ public final class Mesh {
     private static void torchBox(List<Quad> out, Direction s, Direction up, boolean on, float cx, float cy) {
         String sp = NS + (on ? "torch_on" : "torch_off");
         float w = 1f / 16f;
+        int from = out.size();
         box(out, s, up, PLATE, PLATE + TORCH_H, cx - w, cy - w, cx + w, cy + w, sp, new float[] {0.4375f, 0.4375f, 0.5625f, 0.5625f},
                 sp, new float[] {0.4375f, 0.3f, 0.5625f, 0.8f});
+        if (on) glowFrom(out, from);
+    }
+
+    private static void glowFrom(List<Quad> out, int from) {
+        for (int i = from; i < out.size(); i++) out.get(i).glow = true;
     }
 
     /** Fifteen small studs in a row of eight and a row of seven: lit up to the count, the target one marked by a torch-red base. */
@@ -127,11 +152,13 @@ public final class Mesh {
         float w = 1f / 32f;
         for (int i = 0; i < 15; i++) {
             int row = i / 8, col = i % 8;
-            float cx = (row == 0 ? 0.0625f : 0.125f) + col * (row == 0 ? 0.125f : 0.125f) + 0.03f;
+            float cx = (row == 0 ? 0.0625f : 0.125f) + col * 0.125f + 0.03f;
             float cy = 0.18f + row * 0.1f;
             String sp = NS + (i < count ? "torch_on" : "torch_off");
+            int from = out.size();
             box(out, s, d, PLATE, PLATE + (i + 1 == target ? 3f : 1.5f) / 16f, cx - w, cy - w, cx + w, cy + w, sp, new float[] {0.4375f, 0.4375f, 0.5625f, 0.5625f},
                     sp, new float[] {0.4375f, 0.4f, 0.5625f, 0.6f});
+            if (i < count) glowFrom(out, from);
         }
     }
 
@@ -142,11 +169,20 @@ public final class Mesh {
             0xF2D73A, 0xF4C136, 0xF6AA31, 0xF8922D, 0xFA7828, 0xFB5D23, 0xFD401E, 0xFF2119};
     private static int[] tints = DEFAULT_TINTS;
     private static boolean strengthDots;
+    private static boolean strengthDotsOption;
+
+    /** The high-contrast option from the settings screen: strength dots on paste even without the pack. */
+    public static void setStrengthDotsOption(boolean on) {
+        if (strengthDotsOption == on) return;
+        strengthDotsOption = on;
+        generation++;
+    }
 
     public static void loadPasteTints(java.io.Reader in) { loadPasteTints(in, false); }
 
     public static void loadPasteTints(java.io.Reader in, boolean highContrastPack) {
         resetPasteTints(highContrastPack);
+        generation++;
         try {
             var config = com.google.gson.JsonParser.parseReader(in).getAsJsonObject();
             if (config.has("high_contrast")) strengthDots |= config.get("high_contrast").getAsBoolean();
@@ -169,6 +205,7 @@ public final class Mesh {
     public static void resetPasteTints(boolean highContrastPack) {
         tints = DEFAULT_TINTS;
         strengthDots = highContrastPack;
+        generation++;
     }
 
     private static void strengthDots(List<Quad> out, Direction support, Direction up, int power) {
@@ -186,6 +223,7 @@ public final class Mesh {
     private static void digits(List<Quad> out, Direction s, Direction up, int level) {
         int v = Math.max(0, Math.min(15, level));
         add(out, s, up, PLATE + 0.003f, NS + "readout_" + v, 0, 0, 1, 1, null);
+        out.get(out.size() - 1).glow = true;
     }
 
     public static float[] pasteTint(int power) {
@@ -209,6 +247,7 @@ public final class Mesh {
             q.r = GHOST[0] * k;
             q.g = GHOST[1] * k;
             q.b = GHOST[2] * k;
+            q.glow = false;
         }
         return out;
     }
@@ -223,17 +262,23 @@ public final class Mesh {
             switch (f.kind) {
                 case Face.PASTE -> {
                     float[] t = pasteTint(f.power);
+                    int from = out.size();
                     add(out, s, fwd, TRAIL, NS + "paste_dot", 0, 0, 1, 1, t);
+                    // Each arm sits a hair above the last so crossing arms never fight for the same depth.
+                    int k = 0;
                     for (Direction d : Dirs.plane(s)) {
-                        if (f.hasArm(d)) add(out, s, d, TRAIL, NS + "paste_arm", 0, 0, 1, 1, t);
+                        k++;
+                        if (f.hasArm(d)) add(out, s, d, TRAIL + ARM_STEP * k, NS + "paste_arm", 0, 0, 1, 1, t);
                     }
-                    if (strengthDots) strengthDots(out, s, fwd, f.power);
+                    if (f.power > 0) glowFrom(out, from);
+                    if (strengthDots || strengthDotsOption) strengthDots(out, s, fwd, f.power);
                 }
                 case Face.REPEATER -> {
                     Direction d = Dirs.D[f.facing];
                     boolean on = f.power > 0;
                     slab(out, s, d, on ? "minecraft:block/repeater_on" : "minecraft:block/repeater");
                     add(out, s, d, PLATE + 0.002f, NS + (on ? "rep_on" : "rep_off"), 0, 0, 1, 1, null);
+                    out.get(out.size() - 1).glow = on;
                     torchBox(out, s, d, on, 0.5f, 0.8f);
                     torchBox(out, s, d, on, 0.5f, 0.125f + (f.delay - 1) * 0.11f);
                     if (f.locked) box(out, s, d, PLATE, PLATE + 0.03f, 0.125f, 0.4375f, 0.875f, 0.5625f, NS + "lock_bar", FULL, NS + "lock_bar", FULL);
@@ -243,8 +288,9 @@ public final class Mesh {
                     boolean on = f.power > 0;
                     slab(out, s, d, on ? "minecraft:block/comparator_on" : "minecraft:block/comparator");
                     add(out, s, d, PLATE + 0.002f, NS + (on ? "cmp_on" : "cmp_off"), 0, 0, 1, 1, null);
-                    torchBox(out, s, d, false, 0.28f, 0.8f);
-                    torchBox(out, s, d, false, 0.72f, 0.8f);
+                    out.get(out.size() - 1).glow = on;
+                    torchBox(out, s, d, on, 0.28f, 0.8f);
+                    torchBox(out, s, d, on, 0.72f, 0.8f);
                     torchBox(out, s, d, f.mode == 1, 0.5f, 0.2f);
                 }
                 default -> {
@@ -253,11 +299,14 @@ public final class Mesh {
                     Part p = f.partType();
                     slab(out, s, d, STONE);
                     add(out, s, d, PLATE + 0.002f, NS + "gate_" + p.art(f.setting) + (on ? "_on" : "_off"), 0, 0, 1, 1, null);
+                    out.get(out.size() - 1).glow = on;
                     for (int bi = 0; bi < 3; bi++) {
                         float cx = 0.2f + bi * 0.3f;
                         String sp = NS + (on ? "torch_on" : "torch_off");
+                        int from = out.size();
                         box(out, s, d, PLATE, PLATE + 2f / 16f, cx - 0.07f, 0.9f, cx + 0.07f, 0.97f, sp, new float[] {0.4375f, 0.4375f, 0.5625f, 0.5625f},
                                 sp, new float[] {0.4375f, 0.4f, 0.5625f, 0.6f});
+                        if (on) glowFrom(out, from);
                     }
                     if (p == Part.COUNTER) pips(out, s, d, f.count, f.setting + 1);
                     if (p.analog()) digits(out, s, d, f.power);

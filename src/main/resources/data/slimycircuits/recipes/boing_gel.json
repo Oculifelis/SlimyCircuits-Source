@@ -18,5 +18,11 @@
   "result": {
     "item": "slimycircuits:boing_gel",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:boing_gel"
+    }
+  ]
 }

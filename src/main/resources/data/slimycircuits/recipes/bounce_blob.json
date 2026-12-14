@@ -21,5 +21,11 @@
   "result": {
     "item": "slimycircuits:bounce_blob",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:bounce_blob"
+    }
+  ]
 }

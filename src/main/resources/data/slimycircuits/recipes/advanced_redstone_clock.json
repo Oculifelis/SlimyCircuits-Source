@@ -12,5 +12,15 @@
   "result": {
     "item": "slimycircuits:advanced_redstone_clock",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:advanced_redstone_clock"
+    },
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:redstone_clock"
+    }
+  ]
 }

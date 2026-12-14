@@ -15,5 +15,11 @@
   "result": {
     "item": "slimycircuits:fast_repeater",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:fast_repeater"
+    }
+  ]
 }

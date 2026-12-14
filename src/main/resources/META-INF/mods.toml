@@ -7,9 +7,10 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 authors="Oculifelis"
-credits="Gate parts by se7kn8 (MIT)."
+logoFile="slimycircuits_logo.png"
+credits="Gate parts by se7kn8 (MIT). Living and analog parts inspired by the modules of Nonlinearcircuits."
 description='''
-Redstone wiring that lies flat on floors, walls and ceilings: paste, repeaters, comparators, logic gates, clocks and wireless parts.
+Redstone paste, repeaters, logic gates and living analog parts that lie flat on floors, walls and ceilings. Recipes and part timings are data driven.
 '''
 
 [[dependencies.${mod_id}]]
@@ -29,6 +30,6 @@ Redstone wiring that lies flat on floors, walls and ceilings: paste, repeaters, 
 [[dependencies.${mod_id}]]
     modId="fundamentum"
     mandatory=true
-    versionRange="[1.30.0,)"
+    versionRange="[2.0.0,)"
     ordering="AFTER"
     side="BOTH"

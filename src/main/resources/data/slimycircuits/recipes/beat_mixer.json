@@ -21,5 +21,11 @@
   "result": {
     "item": "slimycircuits:beat_mixer",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:beat_mixer"
+    }
+  ]
 }

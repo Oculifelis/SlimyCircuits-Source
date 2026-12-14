@@ -24,5 +24,11 @@
   "result": {
     "item": "slimycircuits:encoder",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:encoder"
+    }
+  ]
 }

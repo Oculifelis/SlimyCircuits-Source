@@ -18,5 +18,11 @@
   "result": {
     "item": "slimycircuits:or_gate",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:or_gate"
+    }
+  ]
 }

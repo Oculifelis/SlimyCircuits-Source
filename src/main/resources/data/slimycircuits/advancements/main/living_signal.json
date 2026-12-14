@@ -1,0 +1,70 @@
+{
+  "display": {
+    "icon": {
+      "item": "slimycircuits:spark_blob"
+    },
+    "title": {
+      "translate": "advancements.slimycircuits.living_signal.title"
+    },
+    "description": {
+      "translate": "advancements.slimycircuits.living_signal.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "parent": "slimycircuits:main/sticky_circuits",
+  "criteria": {
+    "has_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "slimycircuits:spark_blob",
+              "slimycircuits:axon_strip",
+              "slimycircuits:memory_vein",
+              "slimycircuits:fade_gel"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_item"
+    ]
+  ],
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:spark_blob"
+    },
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:axon_strip"
+    },
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:memory_vein"
+    },
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:fade_gel"
+    },
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:and_gate"
+    },
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:or_gate"
+    },
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:not_gate"
+    }
+  ]
+}

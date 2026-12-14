@@ -20,6 +20,11 @@ public final class Net {
     private Net() {}
 
     public static final int MAX_NODES = 32768;
+    /** Solves nested deeper than this wait for the next tick. */
+    public static final int MAX_DEPTH = 12;
+    /** Least time between two warnings about an oversized network, in milliseconds. */
+    private static final long WARN_GAP_MS = 60_000;
+    private static volatile long lastWarn;
     private static final Direction[] D = Dirs.D;
 
     private static final class Node {
@@ -44,18 +49,22 @@ public final class Net {
         if (level.isClientSide()) return;
         CircuitBE be = Circuits.at(level, pos);
         if (be == null) return;
-        if (Circuits.depth > 12) return;
-        Set<Long> done = new HashSet<>();
+        if (Circuits.depth() > MAX_DEPTH) {
+            // Too deep inside other updates to solve safely now: solve on the next tick instead of leaving it stale.
+            level.scheduleTick(pos, Circuits.BLOCK, 1);
+            return;
+        }
+        Set<Circuits.Spot> done = new HashSet<>();
         for (int s = 0; s < 6; s++) {
             Face f = be.face(s);
             if (f != null && f.isPaste() && !done.contains(Circuits.key(pos, s))) solve(level, pos, s, done);
         }
     }
 
-    public static void solve(Level level, BlockPos start, int startSide, Set<Long> done) {
-        Circuits.depth++;
+    public static void solve(Level level, BlockPos start, int startSide, Set<Circuits.Spot> done) {
+        Circuits.enter();
         try {
-            Map<Long, Node> nodes = new HashMap<>();
+            Map<Circuits.Spot, Node> nodes = new HashMap<>();
             ArrayDeque<Node> stack = new ArrayDeque<>();
             Node first = make(level, start, startSide);
             if (first == null) return;
@@ -64,7 +73,7 @@ public final class Net {
             while (!stack.isEmpty()) {
                 Node n = stack.pop();
                 for (Node m : neighbours(level, n)) {
-                    long k = Circuits.key(m.pos, m.side);
+                    Circuits.Spot k = Circuits.key(m.pos, m.side);
                     Node ex = nodes.get(k);
                     if (ex == null) {
                         if (nodes.size() >= MAX_NODES) {
@@ -79,11 +88,12 @@ public final class Net {
                 }
             }
             done.addAll(nodes.keySet());
-            Circuits.SOLVING.addAll(nodes.keySet());
+            Set<Circuits.Spot> solving = Circuits.solving();
+            solving.addAll(nodes.keySet());
             try {
                 for (Node n : nodes.values()) n.in = worldInput(level, n);
             } finally {
-                Circuits.SOLVING.removeAll(nodes.keySet());
+                solving.removeAll(nodes.keySet());
             }
             List<List<Node>> buckets = new ArrayList<>(16);
             for (int i = 0; i < 16; i++) buckets.add(new ArrayList<>());
@@ -105,21 +115,27 @@ public final class Net {
                 }
             }
             Set<BlockPos> notify = new HashSet<>();
+            // A block with several pasted sides is one block entity: resend it once, not once per side.
+            Set<CircuitBE> changed = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
             for (Node n : nodes.values()) {
                 if (n.face.power != n.strength) {
                     n.face.power = n.strength;
-                    n.be.sync();
+                    changed.add(n.be);
                     notify.add(n.pos);
                     notify.add(n.pos.relative(D[n.side]));
                 }
             }
+            for (CircuitBE be : changed) be.sync();
             for (BlockPos p : notify) level.updateNeighborsAt(p, Circuits.BLOCK);
         } finally {
-            Circuits.depth--;
+            Circuits.leave();
         }
     }
 
     private static void warn(Level level, BlockPos pos) {
+        long now = System.currentTimeMillis();
+        if (now - lastWarn < WARN_GAP_MS) return;
+        lastWarn = now;
         com.mojang.logging.LogUtils.getLogger().warn("Slimy Circuits network near {} is over {} nodes and was not solved", pos, MAX_NODES);
     }
 
@@ -158,7 +174,10 @@ public final class Net {
         int best = 0;
         Direction f = D[n.side];
         BlockPos support = n.pos.relative(f);
-        if (level.hasChunkAt(support)) best = Math.max(best, level.getDirectSignalTo(support));
+        // Strong power only passes through blocks that conduct it, as with vanilla dust: not glass or sea lanterns.
+        if (level.hasChunkAt(support) && level.getBlockState(support).isRedstoneConductor(level, support)) {
+            best = Math.max(best, Circuits.strongInto(level, support, n.pos));
+        }
         Direction[] arms = Dirs.plane(f);
         for (Direction e : arms) {
             if (n.face.arms != 0 && !n.face.hasArm(e)) continue;
@@ -170,7 +189,7 @@ public final class Net {
                 if (f == Direction.DOWN && n.face.arms != 0) best = Math.max(best, wire - 1);
                 continue;
             }
-            best = Math.max(best, level.getSignal(q, e));
+            best = Math.max(best, Circuits.sideSignal(level, q, e, n.side));
         }
         return best;
     }

@@ -62,9 +62,9 @@
     60,
     80,
     90,
-    100
+    95
   ],
-  "boing_step_degrees": 180,
+  "boing_step_degrees": 90,
   "boing_pitch_low_percent": 50,
   "boing_pitch_high_percent": 200,
   "switchable_gate_ops": [
@@ -94,6 +94,11 @@
   "echo_distort_gain_percent": 150,
   "echo_distort_clip": 12,
   "split_percent": 50,
+  "split_dial_percent": [
+    25,
+    50,
+    75
+  ],
   "light_sensor_range": 2,
   "light_sensor_rise_ticks": 2,
   "light_sensor_fall_ticks": 20,

@@ -58,8 +58,8 @@ dependencies {
     compileOnly fg.deobf('maven.modrinth:jade:xJQHCmWJ')
     compileOnly 'mcp.mobius.waila:wthit-api:mojmap-8.21.2'
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
-    // Fundamentum is required, so dev runs load it (and its Curios dependency)
-    runtimeOnly fg.deobf("curse.maven:fundamentum-1765941:9771238")
+    // Fundamentum is required: the code uses it, and dev runs load it (and its Curios dependency)
+    implementation fg.deobf("curse.maven:fundamentum-1765941:9771238")
     runtimeOnly fg.deobf("top.theillusivec4.curios:curios-forge:5.14.1+1.20.1")
     testImplementation platform('org.junit:junit-bom:5.13.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'

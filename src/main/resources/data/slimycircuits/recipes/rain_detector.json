@@ -15,5 +15,11 @@
   "result": {
     "item": "slimycircuits:rain_detector",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:rain_detector"
+    }
+  ]
 }

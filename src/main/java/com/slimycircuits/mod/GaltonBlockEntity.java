@@ -7,6 +7,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 
 public class GaltonBlockEntity extends BlockEntity {
     public final GaltonBoard board = new GaltonBoard();
@@ -17,14 +20,13 @@ public class GaltonBlockEntity extends BlockEntity {
 
     void serverTick(BlockState bs) {
         Direction back = bs.getValue(GaltonBlock.FACING).getOpposite();
-        boolean in = level.getSignal(worldPosition.relative(back), back) > 0;
+        boolean in = com.slimycircuits.core.Circuits.signal(level, worldPosition.relative(back), back) > 0;
         CircuitTimings t = CircuitTimings.of(level);
         int[] rows = t.galtonRows;
         if (!board.tick(in, level.getGameTime(), rows[Math.floorMod(board.rowsSetting, rows.length)], t.galtonPulseTicks, worldPosition.hashCode())) return;
         setChanged();
         int b = board.bin;
-        BlockState lit = bs.setValue(GaltonBlock.INPUT, board.input).setValue(GaltonBlock.CENTRE, b == 0)
-                .setValue(GaltonBlock.NEAR, b == -1 || b == 1).setValue(GaltonBlock.FAR, b == -2 || b == 2);
+        BlockState lit = bs.setValue(GaltonBlock.INPUT, board.input).setValue(GaltonBlock.LIT, GaltonBlock.litFor(b));
         if (lit != bs) level.setBlock(worldPosition, lit, 2);
         level.updateNeighborsAt(worldPosition, lit.getBlock());
         for (Direction d : Direction.values()) if (d != back) level.updateNeighborsAt(worldPosition.relative(d), lit.getBlock());
@@ -40,5 +42,23 @@ public class GaltonBlockEntity extends BlockEntity {
     public void load(CompoundTag tag) {
         super.load(tag);
         if (tag.contains("galton")) board.load(tag.getIntArray("galton"));
+    }
+
+    @Override
+    public CompoundTag getUpdateTag() {
+        CompoundTag t = new CompoundTag();
+        saveAdditional(t);
+        return t;
+    }
+
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    /** Save and send the new state to watching clients. */
+    void sync() {
+        setChanged();
+        if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
     }
 }

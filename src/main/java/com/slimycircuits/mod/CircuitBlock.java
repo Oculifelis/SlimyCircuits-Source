@@ -7,11 +7,14 @@ import com.slimycircuits.core.Net;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
@@ -30,7 +33,13 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 public class CircuitBlock extends BaseEntityBlock {
     public CircuitBlock(Properties props) {
         super(props);
+        registerDefaultState(stateDefinition.any().setValue(CircuitBE.TICKING, true));
         Circuits.BLOCK = this;
+    }
+
+    @Override
+    protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(CircuitBE.TICKING);
     }
 
     @Override
@@ -45,7 +54,28 @@ public class CircuitBlock extends BaseEntityBlock {
 
     @Override
     public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
-        return Shapes.empty();
+        return level.getBlockEntity(pos) instanceof CircuitBE be ? Interact.collision(be) : Shapes.empty();
+    }
+
+    @Override
+    public boolean canBeReplaced(BlockState state, BlockPlaceContext ctx) {
+        BlockEntity be = ctx.getLevel().getBlockEntity(ctx.getClickedPos());
+        if (be instanceof CircuitBE c && Interact.covered(c)) return false;
+        if (!super.canBeReplaced(state, ctx)) return false;
+        Interact.creativeClear(ctx.getLevel(), ctx.getClickedPos(), ctx.getPlayer());
+        return true;
+    }
+
+    @Override
+    public void playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+        Interact.creativeClear(level, pos, player);
+        super.playerWillDestroy(level, pos, state, player);
+    }
+
+    @Override
+    public void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+        // A solve put off because it came too deep inside other updates.
+        Net.solveAround(level, pos);
     }
 
     @Override
@@ -61,6 +91,8 @@ public class CircuitBlock extends BaseEntityBlock {
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
         if (level.isClientSide) return null;
+        // Plain paste never needs the per-tick update; see CircuitBE.TICKING.
+        if (!state.getValue(CircuitBE.TICKING)) return null;
         return createTickerHelper(type, SlimyCircuits.CIRCUIT_BE.get(), (l, p, s, be) -> be.serverTick());
     }
 
@@ -112,13 +144,15 @@ public class CircuitBlock extends BaseEntityBlock {
         ItemStack stack = player.getItemInHand(hand);
         if (stack.getItem() instanceof CircuitItem) return InteractionResult.PASS;
         if (stack.getItem() instanceof BlockItem bi && Interact.acceptsCover(bi.getBlock())) {
+            // Already covered: let the slab act as a normal item instead of eating the click.
+            if (level.getBlockEntity(pos) instanceof CircuitBE c && Interact.covered(c)) return InteractionResult.PASS;
             if (level.isClientSide) return InteractionResult.SUCCESS;
             String name = BuiltInRegistries.BLOCK.getKey(bi.getBlock()).toString();
             if (Interact.setCover(level, pos, name)) {
                 if (!player.isCreative()) stack.shrink(1);
                 return InteractionResult.CONSUME;
             }
-            return InteractionResult.FAIL;
+            return InteractionResult.PASS;
         }
         if (level.isClientSide) return InteractionResult.SUCCESS;
         Vec3 from = player.getEyePosition();

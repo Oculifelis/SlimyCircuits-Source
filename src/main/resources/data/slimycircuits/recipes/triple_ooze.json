@@ -18,5 +18,15 @@
   "result": {
     "item": "slimycircuits:triple_ooze",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:triple_ooze"
+    },
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:slow_ooze"
+    }
+  ]
 }

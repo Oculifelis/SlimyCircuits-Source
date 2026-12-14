@@ -1,18 +1,243 @@
 {
   "variants": {
-    "facing=north": {
+    "active=0,clock=false,facing=north,input=false": {
       "model": "slimycircuits:block/hold_switch"
     },
-    "facing=east": {
+    "active=0,clock=false,facing=east,input=false": {
       "model": "slimycircuits:block/hold_switch",
       "y": 90
     },
-    "facing=south": {
+    "active=0,clock=false,facing=south,input=false": {
       "model": "slimycircuits:block/hold_switch",
       "y": 180
     },
-    "facing=west": {
+    "active=0,clock=false,facing=west,input=false": {
       "model": "slimycircuits:block/hold_switch",
+      "y": 270
+    },
+    "active=0,clock=true,facing=north,input=false": {
+      "model": "slimycircuits:block/hold_switch_c"
+    },
+    "active=0,clock=true,facing=east,input=false": {
+      "model": "slimycircuits:block/hold_switch_c",
+      "y": 90
+    },
+    "active=0,clock=true,facing=south,input=false": {
+      "model": "slimycircuits:block/hold_switch_c",
+      "y": 180
+    },
+    "active=0,clock=true,facing=west,input=false": {
+      "model": "slimycircuits:block/hold_switch_c",
+      "y": 270
+    },
+    "active=0,clock=false,facing=north,input=true": {
+      "model": "slimycircuits:block/hold_switch_i"
+    },
+    "active=0,clock=false,facing=east,input=true": {
+      "model": "slimycircuits:block/hold_switch_i",
+      "y": 90
+    },
+    "active=0,clock=false,facing=south,input=true": {
+      "model": "slimycircuits:block/hold_switch_i",
+      "y": 180
+    },
+    "active=0,clock=false,facing=west,input=true": {
+      "model": "slimycircuits:block/hold_switch_i",
+      "y": 270
+    },
+    "active=0,clock=true,facing=north,input=true": {
+      "model": "slimycircuits:block/hold_switch_i_c"
+    },
+    "active=0,clock=true,facing=east,input=true": {
+      "model": "slimycircuits:block/hold_switch_i_c",
+      "y": 90
+    },
+    "active=0,clock=true,facing=south,input=true": {
+      "model": "slimycircuits:block/hold_switch_i_c",
+      "y": 180
+    },
+    "active=0,clock=true,facing=west,input=true": {
+      "model": "slimycircuits:block/hold_switch_i_c",
+      "y": 270
+    },
+    "active=1,clock=false,facing=north,input=false": {
+      "model": "slimycircuits:block/hold_switch_a1"
+    },
+    "active=1,clock=false,facing=east,input=false": {
+      "model": "slimycircuits:block/hold_switch_a1",
+      "y": 90
+    },
+    "active=1,clock=false,facing=south,input=false": {
+      "model": "slimycircuits:block/hold_switch_a1",
+      "y": 180
+    },
+    "active=1,clock=false,facing=west,input=false": {
+      "model": "slimycircuits:block/hold_switch_a1",
+      "y": 270
+    },
+    "active=1,clock=true,facing=north,input=false": {
+      "model": "slimycircuits:block/hold_switch_a1_c"
+    },
+    "active=1,clock=true,facing=east,input=false": {
+      "model": "slimycircuits:block/hold_switch_a1_c",
+      "y": 90
+    },
+    "active=1,clock=true,facing=south,input=false": {
+      "model": "slimycircuits:block/hold_switch_a1_c",
+      "y": 180
+    },
+    "active=1,clock=true,facing=west,input=false": {
+      "model": "slimycircuits:block/hold_switch_a1_c",
+      "y": 270
+    },
+    "active=1,clock=false,facing=north,input=true": {
+      "model": "slimycircuits:block/hold_switch_a1_i"
+    },
+    "active=1,clock=false,facing=east,input=true": {
+      "model": "slimycircuits:block/hold_switch_a1_i",
+      "y": 90
+    },
+    "active=1,clock=false,facing=south,input=true": {
+      "model": "slimycircuits:block/hold_switch_a1_i",
+      "y": 180
+    },
+    "active=1,clock=false,facing=west,input=true": {
+      "model": "slimycircuits:block/hold_switch_a1_i",
+      "y": 270
+    },
+    "active=1,clock=true,facing=north,input=true": {
+      "model": "slimycircuits:block/hold_switch_a1_i_c"
+    },
+    "active=1,clock=true,facing=east,input=true": {
+      "model": "slimycircuits:block/hold_switch_a1_i_c",
+      "y": 90
+    },
+    "active=1,clock=true,facing=south,input=true": {
+      "model": "slimycircuits:block/hold_switch_a1_i_c",
+      "y": 180
+    },
+    "active=1,clock=true,facing=west,input=true": {
+      "model": "slimycircuits:block/hold_switch_a1_i_c",
+      "y": 270
+    },
+    "active=2,clock=false,facing=north,input=false": {
+      "model": "slimycircuits:block/hold_switch_a2"
+    },
+    "active=2,clock=false,facing=east,input=false": {
+      "model": "slimycircuits:block/hold_switch_a2",
+      "y": 90
+    },
+    "active=2,clock=false,facing=south,input=false": {
+      "model": "slimycircuits:block/hold_switch_a2",
+      "y": 180
+    },
+    "active=2,clock=false,facing=west,input=false": {
+      "model": "slimycircuits:block/hold_switch_a2",
+      "y": 270
+    },
+    "active=2,clock=true,facing=north,input=false": {
+      "model": "slimycircuits:block/hold_switch_a2_c"
+    },
+    "active=2,clock=true,facing=east,input=false": {
+      "model": "slimycircuits:block/hold_switch_a2_c",
+      "y": 90
+    },
+    "active=2,clock=true,facing=south,input=false": {
+      "model": "slimycircuits:block/hold_switch_a2_c",
+      "y": 180
+    },
+    "active=2,clock=true,facing=west,input=false": {
+      "model": "slimycircuits:block/hold_switch_a2_c",
+      "y": 270
+    },
+    "active=2,clock=false,facing=north,input=true": {
+      "model": "slimycircuits:block/hold_switch_a2_i"
+    },
+    "active=2,clock=false,facing=east,input=true": {
+      "model": "slimycircuits:block/hold_switch_a2_i",
+      "y": 90
+    },
+    "active=2,clock=false,facing=south,input=true": {
+      "model": "slimycircuits:block/hold_switch_a2_i",
+      "y": 180
+    },
+    "active=2,clock=false,facing=west,input=true": {
+      "model": "slimycircuits:block/hold_switch_a2_i",
+      "y": 270
+    },
+    "active=2,clock=true,facing=north,input=true": {
+      "model": "slimycircuits:block/hold_switch_a2_i_c"
+    },
+    "active=2,clock=true,facing=east,input=true": {
+      "model": "slimycircuits:block/hold_switch_a2_i_c",
+      "y": 90
+    },
+    "active=2,clock=true,facing=south,input=true": {
+      "model": "slimycircuits:block/hold_switch_a2_i_c",
+      "y": 180
+    },
+    "active=2,clock=true,facing=west,input=true": {
+      "model": "slimycircuits:block/hold_switch_a2_i_c",
+      "y": 270
+    },
+    "active=3,clock=false,facing=north,input=false": {
+      "model": "slimycircuits:block/hold_switch_a3"
+    },
+    "active=3,clock=false,facing=east,input=false": {
+      "model": "slimycircuits:block/hold_switch_a3",
+      "y": 90
+    },
+    "active=3,clock=false,facing=south,input=false": {
+      "model": "slimycircuits:block/hold_switch_a3",
+      "y": 180
+    },
+    "active=3,clock=false,facing=west,input=false": {
+      "model": "slimycircuits:block/hold_switch_a3",
+      "y": 270
+    },
+    "active=3,clock=true,facing=north,input=false": {
+      "model": "slimycircuits:block/hold_switch_a3_c"
+    },
+    "active=3,clock=true,facing=east,input=false": {
+      "model": "slimycircuits:block/hold_switch_a3_c",
+      "y": 90
+    },
+    "active=3,clock=true,facing=south,input=false": {
+      "model": "slimycircuits:block/hold_switch_a3_c",
+      "y": 180
+    },
+    "active=3,clock=true,facing=west,input=false": {
+      "model": "slimycircuits:block/hold_switch_a3_c",
+      "y": 270
+    },
+    "active=3,clock=false,facing=north,input=true": {
+      "model": "slimycircuits:block/hold_switch_a3_i"
+    },
+    "active=3,clock=false,facing=east,input=true": {
+      "model": "slimycircuits:block/hold_switch_a3_i",
+      "y": 90
+    },
+    "active=3,clock=false,facing=south,input=true": {
+      "model": "slimycircuits:block/hold_switch_a3_i",
+      "y": 180
+    },
+    "active=3,clock=false,facing=west,input=true": {
+      "model": "slimycircuits:block/hold_switch_a3_i",
+      "y": 270
+    },
+    "active=3,clock=true,facing=north,input=true": {
+      "model": "slimycircuits:block/hold_switch_a3_i_c"
+    },
+    "active=3,clock=true,facing=east,input=true": {
+      "model": "slimycircuits:block/hold_switch_a3_i_c",
+      "y": 90
+    },
+    "active=3,clock=true,facing=south,input=true": {
+      "model": "slimycircuits:block/hold_switch_a3_i_c",
+      "y": 180
+    },
+    "active=3,clock=true,facing=west,input=true": {
+      "model": "slimycircuits:block/hold_switch_a3_i_c",
       "y": 270
     }
   }

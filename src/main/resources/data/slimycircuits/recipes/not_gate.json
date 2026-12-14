@@ -15,5 +15,11 @@
   "result": {
     "item": "slimycircuits:not_gate",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:not_gate"
+    }
+  ]
 }

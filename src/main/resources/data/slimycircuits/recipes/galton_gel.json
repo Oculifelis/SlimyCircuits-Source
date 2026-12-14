@@ -18,5 +18,11 @@
   "result": {
     "item": "slimycircuits:galton_gel",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:galton_gel"
+    }
+  ]
 }

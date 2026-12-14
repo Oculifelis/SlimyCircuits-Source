@@ -88,6 +88,8 @@ public final class NlcChecks26 {
             MixBlockEntity be = (MixBlockEntity) level.getBlockEntity(pos);
             be.state.set(1, 0, 50);
             be.setChanged();
+            // The block has no per-tick update: queue its tick, as a click or a neighbour change does.
+            level.scheduleTick(pos, level.getBlockState(pos).getBlock(), 1);
             h.runAfterDelay(2, () -> {
                 h.assertTrue(level.getSignal(pos, front.getOpposite()) == 8, "a 50% crosspoint sends half to the front");
                 int[] cell = MixBlock.cell(front, pos, front, new net.minecraft.world.phys.Vec3(pos.getX() + 0.9, pos.getY() + 0.5, pos.getZ()));
@@ -136,5 +138,40 @@ public final class NlcChecks26 {
             h.assertTrue(seen[0] >= seen[3] && seen[0] >= seen[4], "the centre catches at least as many as each far bin, counts " + java.util.Arrays.toString(seen));
             h.succeed();
         });
+    }
+
+    /** Full blocks: a held block passes through to placing, sneak on the Mix Block only reads, and clients get the saved state. */
+    public static void fullBlockUse(GameTestHelper h, net.minecraft.world.entity.player.Player player) {
+        var level = h.getLevel();
+        Direction front = Direction.NORTH;
+        BlockPos gPos = h.absolutePos(new BlockPos(1, 2, 1)), mPos = h.absolutePos(new BlockPos(3, 2, 1)), hPos = h.absolutePos(new BlockPos(5, 2, 1));
+        level.setBlock(gPos, SlimyCircuits.GALTON.get().defaultBlockState().setValue(GaltonBlock.FACING, front), 3);
+        level.setBlock(mPos, SlimyCircuits.MIX_BLOCK.get().defaultBlockState().setValue(MixBlock.FACING, front), 3);
+        level.setBlock(hPos, SlimyCircuits.HOLD_SWITCH.get().defaultBlockState().setValue(HoldSwitchBlock.FACING, front), 3);
+        GaltonBlockEntity galton = (GaltonBlockEntity) level.getBlockEntity(gPos);
+        MixBlockEntity mix = (MixBlockEntity) level.getBlockEntity(mPos);
+        var gHit = new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(gPos), Direction.UP, gPos, false);
+        var mHit = new net.minecraft.world.phys.BlockHitResult(new net.minecraft.world.phys.Vec3(mPos.getX() + 0.9, mPos.getY() + 0.5, mPos.getZ()), front, mPos, false);
+        var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+        int rows = galton.board.rowsSetting;
+        player.setItemInHand(hand, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE));
+        var r = level.getBlockState(gPos).useItemOn(player.getItemInHand(hand), level, player, hand, gHit);
+        h.assertTrue(r == net.minecraft.world.InteractionResult.PASS, "a held block on the Galton Gel passes to placing, got " + r);
+        var rm = level.getBlockState(mPos).useItemOn(player.getItemInHand(hand), level, player, hand, mHit);
+        h.assertTrue(rm == net.minecraft.world.InteractionResult.PASS, "a held block on the Mix Block passes to placing, got " + rm);
+        h.assertTrue(galton.board.rowsSetting == rows, "a held block leaves the Galton rows alone");
+        player.setItemInHand(hand, net.minecraft.world.item.ItemStack.EMPTY);
+        int[] before = mix.state.save();
+        player.setShiftKeyDown(true);
+        level.getBlockState(mPos).useWithoutItem(level, player, mHit);
+        player.setShiftKeyDown(false);
+        h.assertTrue(java.util.Arrays.equals(before, mix.state.save()), "sneak on the Mix Block only shows the matrix");
+        level.getBlockState(mPos).useWithoutItem(level, player, mHit);
+        h.assertTrue(!java.util.Arrays.equals(before, mix.state.save()), "a plain click still changes the cell");
+        level.getBlockState(gPos).useWithoutItem(level, player, gHit);
+        h.assertTrue(galton.board.rowsSetting != rows, "an empty hand still steps the Galton rows");
+        h.assertTrue(galton.getUpdateTag(level.registryAccess()).contains("galton") && mix.getUpdateTag(level.registryAccess()).contains("mix") && level.getBlockEntity(hPos).getUpdateTag(level.registryAccess()).contains("hold"), "clients get each block's saved state");
+        h.assertTrue(galton.getUpdatePacket() != null && mix.getUpdatePacket() != null && level.getBlockEntity(hPos).getUpdatePacket() != null, "each full block sends an update packet");
+        h.succeed();
     }
 }

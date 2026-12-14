@@ -6,6 +6,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 
 public class MixBlockEntity extends BlockEntity {
     public final MixMatrix state = new MixMatrix();
@@ -19,7 +22,7 @@ public class MixBlockEntity extends BlockEntity {
         int[] in = new int[MixMatrix.SIZE];
         for (int i = 0; i < MixMatrix.SIZE; i++) {
             Direction side = MixBlock.inputSide(front, i);
-            in[i] = level.getSignal(worldPosition.relative(side), side);
+            in[i] = com.slimycircuits.core.Circuits.signal(level, worldPosition.relative(side), side);
         }
         int changed = state.update(in);
         if (changed == 0) return;
@@ -46,5 +49,23 @@ public class MixBlockEntity extends BlockEntity {
     public void load(CompoundTag tag) {
         super.load(tag);
         if (tag.contains("mix")) state.load(tag.getIntArray("mix"));
+    }
+
+    @Override
+    public CompoundTag getUpdateTag() {
+        CompoundTag t = new CompoundTag();
+        saveAdditional(t);
+        return t;
+    }
+
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    /** Save and send the new state to watching clients. */
+    void sync() {
+        setChanged();
+        if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
     }
 }

@@ -21,5 +21,11 @@
   "result": {
     "item": "slimycircuits:analog_math",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:analog_math"
+    }
+  ]
 }

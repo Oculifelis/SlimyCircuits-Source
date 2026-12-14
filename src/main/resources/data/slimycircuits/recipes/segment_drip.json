@@ -21,5 +21,11 @@
   "result": {
     "item": "slimycircuits:segment_drip",
     "count": 2
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:segment_drip"
+    }
+  ]
 }

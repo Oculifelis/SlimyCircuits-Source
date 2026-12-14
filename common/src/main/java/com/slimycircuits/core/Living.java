@@ -459,6 +459,14 @@ public final class Living {
         return best < 0 ? v : best;
     }
 
+    /** Longest gap between two clock edges that still counts as a clock for the Snap Gel hold. */
+    public static final long SNAP_MAX_GAP = 600;
+
+    /** Ticks a Snap Gel holds after a clock edge: the pack free time, or the last clock gap plus two ticks when that is longer. */
+    public static long snapHold(int freeTicks, long lastGap) {
+        return lastGap > 0 && lastGap <= SNAP_MAX_GAP ? Math.max(freeTicks, lastGap + 2) : freeTicks;
+    }
+
     /** Crush set: {@code n} levels spread evenly from 0 to 15. */
     public static int[] crushSet(int n) {
         int k = Math.max(2, Math.min(16, n));

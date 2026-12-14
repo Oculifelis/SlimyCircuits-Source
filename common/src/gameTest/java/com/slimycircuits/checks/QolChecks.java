@@ -37,9 +37,10 @@ public final class QolChecks {
         Vec3 edge = new Vec3(left.getX() + 0.88, left.getY(), left.getZ() + 0.5);
         h.assertTrue(Interact.placePaste(level, player, right.below(), Direction.UP, centre, 1) == 1, "place a single paid centre");
         Face neighbour = Circuits.at(level, right).face(Direction.DOWN.ordinal());
-        h.assertTrue(Interact.preview(level, player, left.below(), Direction.UP, edge, Face.PASTE, 0, 1) == null, "no preview for an unaffordable join");
-        h.assertTrue(Interact.placePaste(level, player, left.below(), Direction.UP, edge, 1) == 0, "one paste cannot pay for two arms");
-        h.assertTrue(level.getBlockState(left).isAir() && neighbour.arms == 0, "neither cell changed");
+        var single = Interact.preview(level, player, left.below(), Direction.UP, edge, Face.PASTE, 0, 1);
+        h.assertTrue(single != null && single.quads().stream().noneMatch(q -> q.p[0] > 1 || q.p[3] > 1 || q.p[6] > 1 || q.p[9] > 1),
+                "one paste previews only its own arm");
+        h.assertTrue(level.getBlockState(left).isAir() && neighbour.arms == 0, "a preview changes nothing");
         var preview = Interact.preview(level, player, left.below(), Direction.UP, edge, Face.PASTE, 0, 2);
         h.assertTrue(preview != null && preview.quads().stream().anyMatch(q -> q.p[0] > 1 || q.p[3] > 1 || q.p[6] > 1 || q.p[9] > 1), "preview extends into the neighbour");
         h.assertTrue(Interact.placePaste(level, player, left.below(), Direction.UP, edge, 2) == 2, "both new arms paid together");
@@ -47,6 +48,26 @@ public final class QolChecks {
         h.assertTrue(source.hasArm(Direction.EAST) && neighbour.hasArm(Direction.WEST), "reciprocal arms point at each other");
         h.assertTrue(source.pasteAmount() == 1 && Face.load(neighbour.save(), 0).pasteAmount() == 2, "paid centre and arms survive saving");
         h.assertTrue(Interact.placePaste(level, player, left.below(), Direction.UP, edge, 2) == 0, "repeating the join spends nothing");
+        h.succeed();
+    }
+
+    /** With one paste the new arm is laid alone, and the neighbour joins once it is clicked in turn. */
+    public static void autoConnectOnePaste(GameTestHelper h, Player player) {
+        var level = h.getLevel();
+        BlockPos left = h.absolutePos(new BlockPos(2, 2, 2));
+        BlockPos right = left.east();
+        level.setBlock(left.below(), Blocks.STONE.defaultBlockState(), 3);
+        level.setBlock(right.below(), Blocks.STONE.defaultBlockState(), 3);
+        Vec3 centre = new Vec3(right.getX() + 0.5, right.getY(), right.getZ() + 0.5);
+        h.assertTrue(Interact.placePaste(level, player, right.below(), Direction.UP, centre, 1) == 1, "place a single paid centre");
+        Face neighbour = Circuits.at(level, right).face(Direction.DOWN.ordinal());
+        Vec3 edge = new Vec3(left.getX() + 0.88, left.getY(), left.getZ() + 0.5);
+        h.assertTrue(Interact.placePaste(level, player, left.below(), Direction.UP, edge, 1) == 1, "one paste lays the single arm");
+        Face source = Circuits.at(level, left).face(Direction.DOWN.ordinal());
+        h.assertTrue(source.hasArm(Direction.EAST) && neighbour.arms == 0, "the arm is laid and the neighbour is left alone");
+        Vec3 back = new Vec3(right.getX() + 0.12, right.getY(), right.getZ() + 0.5);
+        h.assertTrue(Interact.placePaste(level, player, right.below(), Direction.UP, back, 1) == 1, "the neighbour's arm costs one more paste");
+        h.assertTrue(source.hasArm(Direction.EAST) && neighbour.hasArm(Direction.WEST), "the two arms now meet");
         h.succeed();
     }
 
@@ -153,6 +174,68 @@ public final class QolChecks {
             inventory.setItem(3, ItemStack.EMPTY);
             pile.playerTouch(player);
             h.assertTrue(pile.isRemoved() && inventory.countItem(pasteItem) == 66 && inventory.countItem(repeaterItem) == 1 && inventory.countItem(Items.OAK_SLAB) == 1, "one touch collects every remaining item");
+            h.succeed();
+        });
+    }
+
+    /** Clicks a floor face at pos with the given sneak state. */
+    private static boolean click(GameTestHelper h, Player player, BlockPos pos, boolean sneak) {
+        player.setShiftKeyDown(sneak);
+        Vec3 from = new Vec3(pos.getX() + 0.5, pos.getY() + 0.9, pos.getZ() + 0.5);
+        Vec3 to = new Vec3(pos.getX() + 0.5, pos.getY() - 0.1, pos.getZ() + 0.5);
+        boolean changed = Interact.use(h.getLevel(), player, pos, from, to);
+        player.setShiftKeyDown(false);
+        return changed;
+    }
+
+    /** Sneak-use steps settings back, picks Analog Math's operation and turns Split Gel's dial; every change shows a readout. */
+    public static void settingUse(GameTestHelper h, Player player) {
+        var level = h.getLevel();
+        var t = com.slimycircuits.core.CircuitTimings.of(level);
+        java.util.List<Component> shown = new java.util.ArrayList<>();
+        var before = Interact.NOTIFY;
+        Interact.NOTIFY = (pl, msg) -> {
+            if (pl == player) shown.add(msg);
+            else if (before != null) before.accept(pl, msg);
+        };
+        BlockPos clockPos = h.absolutePos(new BlockPos(1, 2, 1)), repPos = h.absolutePos(new BlockPos(5, 2, 1));
+        BlockPos mathPos = h.absolutePos(new BlockPos(1, 2, 4)), splitPos = h.absolutePos(new BlockPos(5, 2, 4));
+        Face clock, rep, math, split;
+        try {
+            clock = NlcChecks.part(h, clockPos, Part.CLOCK, NlcChecks.FRONT);
+            int choices = t.settingCount(Part.CLOCK);
+            h.assertTrue(choices > 2, "the clock has several settings");
+            h.assertTrue(click(h, player, clockPos, false) && clock.setting == 1, "a plain click steps the setting up");
+            h.assertTrue(click(h, player, clockPos, true) && clock.setting == 0, "a sneak click steps it back");
+            h.assertTrue(click(h, player, clockPos, true) && clock.setting == choices - 1, "stepping back from the first wraps to the last");
+            rep = NlcChecks.face(h, repPos, Face.REPEATER, 0, NlcChecks.FRONT, 0);
+            rep.delay = 1;
+            h.assertTrue(click(h, player, repPos, true) && rep.delay == 4, "a sneak click on a repeater steps its delay back, got " + rep.delay);
+            h.assertTrue(click(h, player, repPos, false) && rep.delay == 1, "a plain click steps it forward");
+            math = NlcChecks.part(h, mathPos, Part.ANALOG_MATH, NlcChecks.FRONT);
+            NlcChecks.power(h, mathPos.relative(NlcChecks.BACK), true);
+            h.assertTrue(Logic.analogOp(math, t) == t.analogMathOp, "a new Analog Math uses the pack operation");
+            h.assertTrue(click(h, player, mathPos, true) && Logic.analogOp(math, t) == (t.analogMathOp + 1) % 5 && math.setting == 0, "sneak picks the next operation and leaves the mode");
+            h.assertTrue(click(h, player, mathPos, true) && Logic.analogOp(math, t) == (t.analogMathOp + 2) % 5, "and the one after");
+            split = NlcChecks.part(h, splitPos, Part.SPLIT_GEL, NlcChecks.FRONT);
+            NlcChecks.power(h, splitPos.relative(NlcChecks.BACK), true);
+            int idx = java.util.Arrays.stream(t.splitDial).boxed().toList().indexOf(t.splitPercent);
+            int want = t.splitDial[(idx + 1) % t.splitDial.length];
+            h.assertTrue(click(h, player, splitPos, true) && Logic.splitPercent(split, t) == want && split.setting == 0, "sneak turns the dial to " + want + "% and leaves invert off");
+            h.assertTrue(shown.size() == 8, "each change shows a readout, saw " + shown.size());
+            h.assertTrue(shown.get(shown.size() - 1).getString().length() > 0, "the readout has text");
+        } finally {
+            Interact.NOTIFY = before;
+        }
+        int op = Logic.analogOp(math, t);
+        h.runAfterDelay(6, () -> {
+            h.assertTrue(NlcChecks.sent(h, mathPos, NlcChecks.FRONT) == com.slimycircuits.core.Living.analogOp(op, 15, 0), "Analog Math runs the picked operation");
+            h.assertTrue(NlcChecks.sent(h, splitPos, NlcChecks.FRONT) == com.slimycircuits.core.Living.split(15, Logic.splitPercent(split, t), false), "Split Gel sends the dialled share");
+            player.setShiftKeyDown(false);
+            h.assertTrue(click(h, player, mathPos, false) && math.setting == 1, "a plain click on Analog Math picks the mode");
+        });
+        h.runAfterDelay(12, () -> {
+            h.assertTrue(NlcChecks.sent(h, mathPos, NlcChecks.FRONT) == 15 - com.slimycircuits.core.Living.analogOp(op, 15, 0), "invert mode flips the picked operation");
             h.succeed();
         });
     }

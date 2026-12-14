@@ -32,9 +32,8 @@ public final class RefundEntity extends RefundPile {
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        if (level().isClientSide() || isInvulnerableTo(source) || amount <= 0) return false;
-        discard();
-        return true;
+        if (isInvulnerableTo(source)) return false;
+        return takeDamage(source, amount);
     }
 
     @Override

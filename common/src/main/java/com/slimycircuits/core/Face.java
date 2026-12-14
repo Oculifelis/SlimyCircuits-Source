@@ -62,6 +62,13 @@ public final class Face {
         extra[i + 1] = (int) (v >>> 32);
     }
 
+    private static final java.util.regex.Pattern BLOCK_ID = java.util.regex.Pattern.compile("([a-z0-9_.-]+:)?[a-z0-9_./-]+");
+
+    /** A saved cover name, or null when edited data left something that is not a block id. */
+    public static String cleanCover(String name) {
+        return name != null && !name.isEmpty() && BLOCK_ID.matcher(name).matches() ? name : null;
+    }
+
     public static Face paste() {
         Face f = new Face();
         f.kind = PASTE;
@@ -134,17 +141,55 @@ public final class Face {
         int stride = a[0];
         for (int i = 0; i < 6; i++) {
             Face f = faces[i];
-            int o = 1 + i * stride;
-            if (f == null || a.length < o + 1) continue;
+            // Long arithmetic: a huge stride from edited data must not wrap round to a negative offset.
+            long start = 1L + (long) i * stride;
+            if (f == null || start + 1 > a.length) continue;
+            int o = (int) start;
             f.outs = a[o] & 0xFFFFFF;
-            int n = Math.min(Math.min(EXTRA, stride - 1), a.length - o - 1);
+            int n = (int) Math.min(Math.min(EXTRA, stride - 1L), a.length - start - 1);
             if (n > 0) System.arraycopy(a, o + 1, f.extra, 0, n);
+            f.cleanDoubles();
         }
     }
 
+    /** Part state slots that hold a double, by part. Slot i covers extra[i] and extra[i + 1]. */
+    static int[] doubleSlots(Part p) {
+        return switch (p) {
+            case SLOW_OOZE, TRIPLE_OOZE -> new int[] {0, 2, 4};
+            case RIPPLE_SKIN, BEAT_FOLLOWER, BENJO_BLOB, BOING_GEL, GLOOP_HUNT -> new int[] {0, 2};
+            case FADE_GEL, SPARK_BLOB, MEMORY_VEIN, DRIP_OSCILLATOR, FIREFLY_GEL, LIGHT_SENSOR, RATE_GEL -> new int[] {0};
+            default -> new int[0];
+        };
+    }
+
+    /** NaN or infinity in a saved double (edited data) would stick for ever: reset such values to zero. */
+    void cleanDoubles() {
+        if (kind != PART || part < 0 || part >= Part.ALL.length) return;
+        for (int slot : doubleSlots(Part.ALL[part])) {
+            if (!Double.isFinite(getD(slot))) setD(slot, 0);
+        }
+    }
+
+    /**
+     * Fit the record to the surface it lies on: a component cannot point into or away from its support,
+     * and paste arms only run along the surface. Called with the support ordinal once it is known.
+     */
+    public Face fitSide(int side) {
+        if (side < 0 || side > 5) return this;
+        Direction sup = Direction.values()[side];
+        int axisBits = 1 << sup.ordinal() | 1 << sup.getOpposite().ordinal();
+        if (kind == PASTE) arms &= ~axisBits;
+        else if (isComponent() && Direction.values()[facing].getAxis() == sup.getAxis()) facing = Dirs.plane(sup)[0].ordinal();
+        return this;
+    }
+
+    /** Most settings kept for a part whose setting list a data pack can lengthen; the value read wraps round. */
+    public static final int PACK_SETTING_MAX = 63;
+
     /** Block data can be edited by commands, structures and other mods: pull every field back into range. */
     private Face sanitize() {
-        if (kind < NONE || kind > PART || (kind == PART && (part < 0 || part >= Part.ALL.length))) {
+        // a part whose family is switched off in the settings is dropped, like a block the game no longer knows
+        if (kind < NONE || kind > PART || (kind == PART && !Group.enabled(part))) {
             kind = NONE;
             return this;
         }
@@ -153,7 +198,12 @@ public final class Face {
         facing = Math.floorMod(facing, 6);
         delay = Math.max(1, Math.min(4, delay));
         mode = mode == 1 ? 1 : 0;
-        setting = kind == PART ? Math.max(0, Math.min(Part.ALL[part].settingCount() - 1, setting)) : 0;
+        if (kind == PART) {
+            Part p = Part.ALL[part];
+            // Parts whose setting list comes from the pack keep any setting the pack may offer; the rest clamp to their own list.
+            int top = p.packSettings() ? PACK_SETTING_MAX : p.settingCount() - 1;
+            setting = Math.max(0, Math.min(top, setting));
+        } else setting = 0;
         if (pending < -1 || pending > 15) pending = -1;
         count = Math.max(0, count);
         return this;

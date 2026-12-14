@@ -21,5 +21,11 @@
   "result": {
     "item": "slimycircuits:snap_gel",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:snap_gel"
+    }
+  ]
 }

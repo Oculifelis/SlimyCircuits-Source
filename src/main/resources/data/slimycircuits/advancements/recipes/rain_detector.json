@@ -1,9 +1,14 @@
 {
   "criteria": {
-    "has_item": {
+    "has_items": {
       "trigger": "minecraft:inventory_changed",
       "conditions": {
         "items": [
+          {
+            "items": [
+              "slimycircuits:redstone_paste"
+            ]
+          },
           {
             "items": [
               "minecraft:daylight_detector"
@@ -21,7 +26,7 @@
   },
   "requirements": [
     [
-      "has_item",
+      "has_items",
       "has_recipe"
     ]
   ],
@@ -29,5 +34,11 @@
     "recipes": [
       "slimycircuits:rain_detector"
     ]
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:rain_detector"
+    }
+  ]
 }

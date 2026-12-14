@@ -15,5 +15,11 @@
   "result": {
     "item": "slimycircuits:rotary_switch",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:rotary_switch"
+    }
+  ]
 }

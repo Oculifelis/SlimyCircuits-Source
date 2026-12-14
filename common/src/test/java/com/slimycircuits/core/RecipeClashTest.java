@@ -20,7 +20,7 @@ class RecipeClashTest {
         Map<String, String> seen = new HashMap<>();
         try (Stream<Path> files = Files.list(dir)) {
             for (Path f : (Iterable<Path>) files.filter(p -> p.toString().endsWith(".json"))::iterator) {
-                String s = Files.readString(f).replaceAll("\\s", "");
+                String s = UnlockTest.withoutConditions(Files.readString(f).replaceAll("\\s", ""));
                 int r = s.indexOf("\"result\":");
                 if (r < 0) continue;
                 int end = s.indexOf('}', r);

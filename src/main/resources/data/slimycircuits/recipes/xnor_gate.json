@@ -12,5 +12,19 @@
   "result": {
     "item": "slimycircuits:xnor_gate",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:xnor_gate"
+    },
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:xor_gate"
+    },
+    {
+      "type": "forge:item_exists",
+      "item": "slimycircuits:not_gate"
+    }
+  ]
 }
