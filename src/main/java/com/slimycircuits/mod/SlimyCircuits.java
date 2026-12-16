@@ -34,6 +34,11 @@ import net.minecraftforge.registries.DeferredRegister;
 
 @Mod(SlimyCircuits.MOD_ID)
 public final class SlimyCircuits {
+    public static void wearUnsealer(net.minecraft.world.item.ItemStack stack, net.minecraft.world.entity.player.Player player) {
+        var hand = stack == player.getOffhandItem() ? net.minecraft.world.InteractionHand.OFF_HAND : net.minecraft.world.InteractionHand.MAIN_HAND;
+        stack.hurtAndBreak(1, player, p -> p.broadcastBreakEvent(hand));
+    }
+
     public static final String MOD_ID = "slimycircuits";
 
     // The settings file decides which groups register, so it is read before the registers below fill.
@@ -54,6 +59,13 @@ public final class SlimyCircuits {
     public static final RegistryObject<EntityType<RefundEntity>> REFUND = ENTITY_TYPES.register("circuit_refund", () ->
             EntityType.Builder.<RefundEntity>of(RefundEntity::new, MobCategory.MISC).sized(0.25F, 0.25F)
                     .clientTrackingRange(6).updateInterval(3).build(MOD_ID + ":circuit_refund"));
+
+    public static final boolean CRAWLERS = com.slimycircuits.core.Group.PASTE_CRAWLER.on();
+    public static final RegistryObject<EntityType<PasteCrawler>> CRAWLER = CRAWLERS ? ENTITY_TYPES.register("paste_crawler", () ->
+            EntityType.Builder.<PasteCrawler>of(PasteCrawler::new, MobCategory.CREATURE).sized(0.52F, 0.52F)
+                    .clientTrackingRange(8).build(MOD_ID + ":paste_crawler")) : null;
+    public static final RegistryObject<net.minecraftforge.common.ForgeSpawnEggItem> CRAWLER_EGG = CRAWLERS
+            ? ITEMS.register("paste_crawler_spawn_egg", () -> new net.minecraftforge.common.ForgeSpawnEggItem(CRAWLER, 0x6FB34F, 0xB3261E, new Item.Properties())) : null;
 
     public static final RegistryObject<BlockEntityType<CircuitEntity>> CIRCUIT_BE = BE_TYPES.register("surface_circuit",
             () -> BlockEntityType.Builder.of(CircuitEntity::new, CIRCUIT.get()).build(null));
@@ -79,9 +91,26 @@ public final class SlimyCircuits {
     public static final RegistryObject<net.minecraft.world.item.BlockItem> GALTON_ITEM = FULL ? ITEMS.register("galton_gel",
             () -> new net.minecraft.world.item.BlockItem(GALTON.get(), new Item.Properties())) : null;
 
+    public static final boolean DISPLAY = com.slimycircuits.core.Group.DISPLAY_PARTS.on();
+    public static final RegistryObject<MeterBlock> SIGNAL_METER = DISPLAY ? BLOCKS.register("signal_meter",
+            () -> new MeterBlock(BlockBehaviour.Properties.of().strength(0.5F).isRedstoneConductor((st, lv, ps) -> false))) : null;
+    public static final RegistryObject<BlockEntityType<MeterEntity>> SIGNAL_METER_BE = DISPLAY ? BE_TYPES.register("signal_meter",
+            () -> BlockEntityType.Builder.of(MeterEntity::new, SIGNAL_METER.get()).build(null)) : null;
+    public static final RegistryObject<net.minecraft.world.item.BlockItem> SIGNAL_METER_ITEM = DISPLAY ? ITEMS.register("signal_meter",
+            () -> new net.minecraft.world.item.BlockItem(SIGNAL_METER.get(), new Item.Properties())) : null;
+
     public static final RegistryObject<CircuitItem> PASTE = ITEMS.register("redstone_paste", () -> new CircuitItem(CircuitItem.PASTE, 0, new Item.Properties()));
+    public static final RegistryObject<CircuitItem> GLOW_PASTE = com.slimycircuits.core.Group.PASTE_VARIANTS.on() ? ITEMS.register("glow_paste", () -> new CircuitItem(CircuitItem.PASTE, Face.GLOW, new Item.Properties())) : null;
+    public static final RegistryObject<CircuitItem> GHOST_PASTE = com.slimycircuits.core.Group.PASTE_VARIANTS.on() ? ITEMS.register("ghost_paste", () -> new CircuitItem(CircuitItem.PASTE, Face.GHOST, new Item.Properties())) : null;
     public static final RegistryObject<CircuitItem> REPEATER = ITEMS.register("sticky_repeater", () -> new CircuitItem(CircuitItem.REPEATER, 0, new Item.Properties()));
     public static final RegistryObject<CircuitItem> COMPARATOR = ITEMS.register("sticky_comparator", () -> new CircuitItem(CircuitItem.COMPARATOR, 0, new Item.Properties()));
+    public static final RegistryObject<PagerItem> PAGER = com.slimycircuits.core.Group.TIMING_PARTS.on()
+            ? ITEMS.register("pager", () -> new PagerItem(new Item.Properties().stacksTo(1))) : null;
+    public static final RegistryObject<ProbeItem> PASTE_PROBE = com.slimycircuits.core.Group.PASTE_PROBE.on()
+            ? ITEMS.register("paste_probe", () -> new ProbeItem(new Item.Properties().stacksTo(1))) : null;
+    public static final RegistryObject<net.minecraft.world.item.ArmorItem> SIGNAL_GOGGLES = com.slimycircuits.core.Group.SIGNAL_GOGGLES.on()
+            ? ITEMS.register("signal_goggles", () -> new net.minecraft.world.item.ArmorItem(GogglesMaterial.INSTANCE,
+                    net.minecraft.world.item.ArmorItem.Type.HELMET, new Item.Properties().stacksTo(1))) : null;
     public static final List<RegistryObject<CircuitItem>> PARTS = new ArrayList<>();
 
     static {
@@ -95,14 +124,23 @@ public final class SlimyCircuits {
             .icon(() -> new ItemStack(PASTE.get()))
             .displayItems((params, out) -> {
                 out.accept(PASTE.get());
+                if (GLOW_PASTE != null) {
+                    out.accept(GLOW_PASTE.get());
+                    out.accept(GHOST_PASTE.get());
+                }
                 out.accept(REPEATER.get());
                 out.accept(COMPARATOR.get());
                 for (Part p : Part.CREATIVE_ORDER) if (PARTS.get(p.ordinal()) != null) out.accept(PARTS.get(p.ordinal()).get());
+                if (PAGER != null) out.accept(PAGER.get());
+                if (PASTE_PROBE != null) out.accept(PASTE_PROBE.get());
+                if (SIGNAL_GOGGLES != null) out.accept(SIGNAL_GOGGLES.get());
                 if (FULL) {
                     out.accept(HOLD_SWITCH_ITEM.get());
                     out.accept(MIX_BLOCK_ITEM.get());
                     out.accept(GALTON_ITEM.get());
                 }
+                if (SIGNAL_METER_ITEM != null) out.accept(SIGNAL_METER_ITEM.get());
+                if (CRAWLER_EGG != null) out.accept(CRAWLER_EGG.get());
             }).build());
 
     public SlimyCircuits() {
@@ -113,8 +151,15 @@ public final class SlimyCircuits {
         ENTITY_TYPES.register(bus);
         TABS.register(bus);
         RefundPile.create = world -> new RefundEntity(REFUND.get(), world);
+        if (CRAWLERS) {
+            com.slimycircuits.core.CrawlerBase.create = world -> new PasteCrawler(CRAWLER.get(), world);
+            bus.addListener((net.minecraftforge.event.entity.EntityAttributeCreationEvent e) -> e.put(CRAWLER.get(), com.slimycircuits.core.CrawlerBase.attributes().build()));
+        }
         RefundPile.blockDrops = world -> world.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOBLOCKDROPS);
         Interact.DROP = SlimyCircuits::dropFor;
+        Interact.REVEAL_ITEM = st -> st.getItem() instanceof CircuitItem ci && ci.kind() == CircuitItem.PASTE
+                || st.getItem() instanceof ProbeItem || (SIGNAL_GOGGLES != null && st.is(SIGNAL_GOGGLES.get()));
+        com.slimycircuits.core.Overlay.GOGGLES = st -> SIGNAL_GOGGLES != null && st.is(SIGNAL_GOGGLES.get());
         Interact.NOTIFY = (pl, msg) -> pl.displayClientMessage(msg, true);
         Interact.COVER_ITEM = name -> {
             ResourceLocation id = ResourceLocation.tryParse(name);
@@ -128,7 +173,8 @@ public final class SlimyCircuits {
 
     public static ItemStack dropFor(Face f) {
         return switch (f.kind) {
-            case Face.PASTE -> new ItemStack(PASTE.get(), f.pasteAmount());
+            case Face.PASTE -> new ItemStack(f.isGlow() && GLOW_PASTE != null ? GLOW_PASTE.get()
+                    : f.isGhost() && GHOST_PASTE != null ? GHOST_PASTE.get() : PASTE.get(), f.pasteAmount());
             case Face.REPEATER -> new ItemStack(REPEATER.get());
             case Face.COMPARATOR -> new ItemStack(COMPARATOR.get());
             default -> f.part >= 0 && f.part < PARTS.size() && PARTS.get(f.part) != null ? new ItemStack(PARTS.get(f.part).get()) : ItemStack.EMPTY;
@@ -140,9 +186,30 @@ public final class SlimyCircuits {
     }
 
     public static final class Events {
+        private static final net.minecraft.tags.TagKey<net.minecraft.world.level.gameevent.GameEvent> SCULK_HEARS =
+                net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.GAME_EVENT, id("sculk_paste_hears"));
+
+        @SubscribeEvent
+        public void vibration(net.minecraftforge.event.VanillaGameEvent event) {
+            if (!com.slimycircuits.core.Group.SENSOR_PARTS.on()) return;
+            var heard = event.getVanillaEvent();
+            if (!heard.is(SCULK_HEARS)) return;
+            com.slimycircuits.core.Sculk.heard(event.getLevel(), event.getEventPosition(),
+                    net.minecraft.world.level.gameevent.vibrations.VibrationSystem.getGameEventFrequency(heard));
+        }
+
         @SubscribeEvent
         public void reloadRules(net.minecraftforge.event.AddReloadListenerEvent event) {
             event.addListener(com.slimycircuits.core.CircuitTimings.RELOAD);
+        }
+
+        @SubscribeEvent
+        public void tameSlime(PlayerInteractEvent.EntityInteract event) {
+            if (CRAWLER == null) return;
+            var result = com.slimycircuits.core.CrawlerBase.tame(event.getEntity(), event.getHand(), event.getTarget(), PASTE.get());
+            if (result == null) return;
+            event.setCanceled(true);
+            event.setCancellationResult(result);
         }
 
         @SubscribeEvent

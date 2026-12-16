@@ -39,6 +39,13 @@ public final class CircuitTimings {
             fireflyFlashTicks, gloopCycleSeconds, gloopFoodPercent, gloopCullPercent, benjoATicks, benjoBTicks, benjoModPercent,
             benjoHoldTicks, dripSlowTicks, dripFastTicks, dripPulseTicks, snapFreeTicks, galtonPulseTicks;
 
+    /** Sensors and timing parts added in 1.5. */
+    public final int proximityRange, proximityBeat, detectorBeat, fillDefaultOn, fillDefaultOff, dropBeat, glanceRange,
+            glanceBeat, calendarBeat, padBeat, sculkRange, sculkHold, jarFill, padCodeLength, padOpenTicks, padTimeout, pagerBeat;
+    /** Display parts and paste variants added in 1.5: block light levels, the light debounce and the probe trace cap. */
+    public final int lampLight, glowPasteLight, lightChangeTicks, probeTraceMax, graphMaxPanels;
+    public final int[] sequencerSteps, stateCellSeconds, pulseStretchTicks, jarDrain, graphSteps;
+
     /** The pack file this was read from, sent as is to players so their readouts match the server. */
     public final String source;
     /** Timings the server sent this client; null until it does. */
@@ -121,6 +128,44 @@ public final class CircuitTimings {
         segmentTicks = ranged(json, "segment_drip_ticks", new int[] {10, 20, 40, 80}, 1, 24000, 4);
         galtonRows = ranged(json, "galton_rows", new int[] {2, 4, 6, 8}, 1, 16, 4);
         galtonPulseTicks = single(json, "galton_pulse_ticks", 4);
+        proximityRange = clamped(json, "proximity_range", 8, 1, 16);
+        proximityBeat = clamped(json, "proximity_beat", 4, 2, 20);
+        detectorBeat = clamped(json, "detector_beat", 10, 2, 40);
+        fillDefaultOn = clamped(json, "fill_default_on", 12, 1, 15);
+        fillDefaultOff = clamped(json, "fill_default_off", 4, 0, fillDefaultOn - 1);
+        dropBeat = clamped(json, "drop_beat", 4, 2, 20);
+        glanceRange = clamped(json, "glance_range", 16, 2, 32);
+        glanceBeat = clamped(json, "glance_beat", 2, 1, 10);
+        calendarBeat = clamped(json, "calendar_beat", 20, 5, 100);
+        padBeat = clamped(json, "pad_beat", 2, 1, 10);
+        sculkRange = clamped(json, "sculk_range", 8, 1, 16);
+        sculkHold = clamped(json, "sculk_hold", 10, 2, 40);
+        sequencerSteps = ranged(json, "sequencer_steps", new int[] {2, 4, 10, 20, 40}, 1, 24000, 0);
+        stateCellSeconds = ranged(json, "state_cell_seconds", new int[] {1, 2, 3, 5, 10, 15, 30, 60}, 1, 3600, 0);
+        pulseStretchTicks = ranged(json, "pulse_stretch_ticks", new int[] {4, 10, 20, 40, 100}, 1, 24000, 0);
+        jarFill = clamped(json, "jar_fill", 4, 1, 200);
+        jarDrain = ranged(json, "jar_drain", new int[] {10, 20, 40}, 1, 24000, 0);
+        padCodeLength = clamped(json, "pad_code_length", 4, 3, 8);
+        padOpenTicks = clamped(json, "pad_open_ticks", 20, 2, 1200);
+        padTimeout = clamped(json, "pad_timeout", 100, 20, 6000);
+        pagerBeat = clamped(json, "pager_beat", 10, 2, 40);
+        lampLight = clamped(json, "lamp_light", 12, 0, 15);
+        glowPasteLight = clamped(json, "glow_paste_light", 8, 0, 15);
+        lightChangeTicks = clamped(json, "light_change_ticks", 10, 1, 200);
+        probeTraceMax = clamped(json, "probe_trace_max", 512, 16, 4096);
+        graphMaxPanels = clamped(json, "graph_max_panels", 8, 1, 16);
+        graphSteps = ranged(json, "graph_sample_steps", new int[] {1, 2, 5, 10, 20}, 1, 1200, 0);
+    }
+
+    /** A whole number pulled into min..max. Missing gives the fallback. */
+    private static int clamped(JsonObject json, String field, int fallback, int min, int max) {
+        int v = fallback;
+        if (json.has(field)) {
+            var value = json.get(field);
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) throw new IllegalArgumentException(field + " expects an integer");
+            v = value.getAsBigDecimal().intValue();
+        }
+        return Math.max(min, Math.min(max, v));
     }
 
     /** Lists of levels 0-15, exactly {@code size} of them, each with at least one level. */
@@ -225,6 +270,8 @@ public final class CircuitTimings {
     }
 
     public static CircuitTimings of(Level level) {
+        // A client level has no server: renderers get the synced or shipped timings.
+        if (level.getServer() == null) return forDisplay(level);
         return of(level.getServer());
     }
 
@@ -301,6 +348,9 @@ public final class CircuitTimings {
             case FADE_GEL -> fade;
             case BOING_GEL -> boingDecay;
             case RATE_GEL -> rateWindows;
+            case STATE_CELL -> stateCellSeconds;
+            case JELLY_JAR -> jarDrain;
+            case GRAPH_PANEL -> graphSteps;
             default -> null;
         };
     }
@@ -312,6 +362,7 @@ public final class CircuitTimings {
 
     public int settingCount(Part part) {
         if (part == Part.SLOW_OOZE || part == Part.TRIPLE_OOZE) return oozeLoop.length + 1;
+        if (part == Part.SEQUENCER) return 2 * sequencerSteps.length;
         int[] values = profile(part);
         return values == null ? part.settingCount() : values.length;
     }

@@ -20,6 +20,10 @@ public class CircuitEntity extends CircuitBE {
         tag.putIntArray("faces", packFaces());
         tag.putIntArray("face_extra", packExtra());
         if (cover != null) tag.putString("cover", cover);
+        String texts = packTexts();
+        if (!texts.isEmpty()) tag.putString("face_sample", texts);
+        int[] owners = packOwners();
+        if (owners != null) tag.putIntArray("face_owner", owners);
     }
 
     @Override
@@ -27,6 +31,8 @@ public class CircuitEntity extends CircuitBE {
         super.load(tag);
         unpackFaces(tag.getIntArray("faces"));
         if (tag.contains("face_extra")) unpackExtra(tag.getIntArray("face_extra"));
+        unpackTexts(tag.contains("face_sample") ? tag.getString("face_sample") : "");
+        unpackOwners(tag.contains("face_owner") ? tag.getIntArray("face_owner") : null);
         cover = tag.contains("cover") ? Interact.cleanCover(tag.getString("cover")) : null;
     }
 

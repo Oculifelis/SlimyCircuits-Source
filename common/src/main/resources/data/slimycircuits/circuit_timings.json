@@ -204,5 +204,63 @@
     6,
     8
   ],
-  "galton_pulse_ticks": 4
+  "galton_pulse_ticks": 4,
+  "proximity_range": 8,
+  "proximity_beat": 4,
+  "detector_beat": 10,
+  "fill_default_on": 12,
+  "fill_default_off": 4,
+  "drop_beat": 4,
+  "glance_range": 16,
+  "glance_beat": 2,
+  "calendar_beat": 20,
+  "pad_beat": 2,
+  "sculk_range": 8,
+  "sculk_hold": 10,
+  "sequencer_steps": [
+    2,
+    4,
+    10,
+    20,
+    40
+  ],
+  "state_cell_seconds": [
+    1,
+    2,
+    3,
+    5,
+    10,
+    15,
+    30,
+    60
+  ],
+  "pulse_stretch_ticks": [
+    4,
+    10,
+    20,
+    40,
+    100
+  ],
+  "jar_fill": 4,
+  "jar_drain": [
+    10,
+    20,
+    40
+  ],
+  "pad_code_length": 4,
+  "pad_open_ticks": 20,
+  "pad_timeout": 100,
+  "pager_beat": 10,
+  "lamp_light": 12,
+  "glow_paste_light": 8,
+  "light_change_ticks": 10,
+  "probe_trace_max": 512,
+  "graph_max_panels": 8,
+  "graph_sample_steps": [
+    1,
+    2,
+    5,
+    10,
+    20
+  ]
 }

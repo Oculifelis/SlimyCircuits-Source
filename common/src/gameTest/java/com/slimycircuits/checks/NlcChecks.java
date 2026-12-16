@@ -5,14 +5,17 @@ import com.slimycircuits.core.CircuitTimings;
 import com.slimycircuits.core.Circuits;
 import com.slimycircuits.core.Dirs;
 import com.slimycircuits.core.Face;
+import com.slimycircuits.core.Ids;
 import com.slimycircuits.core.Living;
 import com.slimycircuits.core.Logic;
+import com.slimycircuits.core.Interact;
 import com.slimycircuits.core.Part;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.block.Blocks;
@@ -56,6 +59,15 @@ public final class NlcChecks {
     /** The pack-editable defaults line up with the parts (needs the game classes, so it is not a unit test). */
     public static void settingDefaults(GameTestHelper h) {
         var t = com.slimycircuits.core.CircuitTimings.defaults();
+        var pack = com.google.gson.JsonParser.parseString(t.source).getAsJsonObject();
+        var lengths = new com.google.gson.JsonArray();
+        for (int i = 1; i <= 12; i++) lengths.add(i);
+        for (String key : new String[]{"state_cell_seconds", "jar_drain", "sequencer_steps", "graph_sample_steps"}) pack.add(key, lengths);
+        var extended = CircuitTimings.fromJson(pack.toString());
+        for (Part part : new Part[]{Part.STATE_CELL, Part.JELLY_JAR, Part.GRAPH_PANEL}) {
+            h.assertTrue(extended.settingCount(part) == 12 && extended.value(part, 11) == 12, "all pack steps are available for " + part);
+        }
+        h.assertTrue(extended.settingCount(Part.SEQUENCER) == 24, "each sequencer step has loop and clocked modes");
         h.assertTrue(t.settingCount(Part.BOING_GEL) == 4, "Boing Gel has 4 settings");
         h.assertTrue(t.gateOps.length == 8, "Switchable Gate has 8 operations");
         h.assertTrue(t.nextMixWeight(0) == 25 && t.nextMixWeight(-100) == 0 && t.nextMixWeight(33) == 0, "mix weights");
@@ -1528,5 +1540,700 @@ public final class NlcChecks {
             h.assertTrue(!com.slimycircuits.core.CircuitInfo.lines(be).equals(before), "the readout shows the new count");
             h.succeed();
         });
+    }
+
+    // ---- sensors and timing parts ----
+
+    static void fillBarrel(GameTestHelper h, BlockPos at, int stacks) {
+        var c = (net.minecraft.world.Container) h.getLevel().getBlockEntity(at);
+        for (int i = 0; i < c.getContainerSize(); i++) {
+            c.setItem(i, i < stacks ? new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE, 64)
+                    : net.minecraft.world.item.ItemStack.EMPTY);
+        }
+        c.setChanged();
+    }
+
+    public static void fillSensor(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos pos = centre(h);
+        BlockPos back = pos.relative(BACK);
+        level.setBlock(back, Blocks.BARREL.defaultBlockState(), 3);
+        part(h, pos, Part.FILL_SENSOR, FRONT);
+        steps(h, 6,
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 0, "an empty barrel leaves it off");
+                    fillBarrel(h, back, 22);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 15, "a barrel filled past the on level turns it on, got " + sent(h, pos, FRONT));
+                    fillBarrel(h, back, 10);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 15, "between the off and on levels it stays on");
+                    fillBarrel(h, back, 2);
+                },
+                () -> h.assertTrue(sent(h, pos, FRONT) == 0, "at the off level or lower it turns off"));
+    }
+
+    public static void calendar(GameTestHelper h) {
+        var level = h.getLevel();
+        long was = Ids.dayTime(level);
+        BlockPos pos = centre(h);
+        Face f = part(h, pos, Part.CALENDAR, FRONT);
+        // each case sets the time and mode, then reads the part a few ticks later
+        long[] time = {6000, 3 * 24000L + 100, 0, 4 * 24000L, 4 * 24000L};
+        int[] mode = {0, 1, 2, 2, 3};
+        int[] want = {4, 3, 15, 0, 5};
+        String[] what = {"time of day at noon", "day count on day 3", "moon light at full moon", "moon light at new moon", "moon phase at new moon"};
+        Runnable[] run = new Runnable[time.length + 1];
+        for (int i = 0; i <= time.length; i++) {
+            int k = i;
+            run[i] = () -> {
+                if (k > 0) {
+                    int v = sent(h, pos, FRONT);
+                    h.assertTrue(v == want[k - 1], what[k - 1] + " should be " + want[k - 1] + ", got " + v);
+                }
+                if (k < time.length) {
+                    Ids.setDayTime(level, time[k]);
+                    f.setting = mode[k];
+                    f.start = level.getGameTime();
+                } else {
+                    Ids.setDayTime(level, was);
+                }
+            };
+        }
+        steps(h, 4, run);
+    }
+
+    public static void blockDetector(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos pos = centre(h);
+        BlockPos ahead = pos.relative(FRONT);
+        level.setBlock(ahead.below(), Blocks.FARMLAND.defaultBlockState(), 3);
+        Face f = part(h, pos, Part.BLOCK_DETECTOR, FRONT);
+        var young = Blocks.WHEAT.defaultBlockState();
+        var ripe = young.setValue(net.minecraft.world.level.block.CropBlock.AGE, 7);
+        steps(h, 4,
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 0, "no sample never fires");
+                    f.text = Ids.text(young);
+                    level.setBlock(ahead, young, 3);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 15, "block mode matches wheat of any age");
+                    f.text = Ids.text(ripe);
+                    f.setting = 1;
+                    f.start = level.getGameTime();
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 0, "exact mode wants ripe wheat");
+                    level.setBlock(ahead, ripe, 3);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 15, "exact mode matches ripe wheat");
+                    level.setBlock(ahead, Blocks.AIR.defaultBlockState(), 3);
+                },
+                () -> h.assertTrue(sent(h, pos, FRONT) == 0, "air in front gives 0"));
+    }
+
+    /** Stone at floor level under relative (x, 2, z), so things set there have ground to stand on. */
+    static void floor(GameTestHelper h, int x, int z) {
+        h.getLevel().setBlock(h.absolutePos(new BlockPos(x, 1, z)), Blocks.STONE.defaultBlockState(), 3);
+    }
+
+    static void clearItems(GameTestHelper h, BlockPos pos) {
+        for (var e : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(pos).inflate(3))) e.discard();
+    }
+
+    public static void proximitySensor(GameTestHelper h) {
+        BlockPos pos = centre(h);
+        Face f = part(h, pos, Part.PROXIMITY_SENSOR, FRONT);
+        f.setting = 1;
+        floor(h, 3, 2); floor(h, 3, 1);
+        var pig = h.spawnWithNoFreeWill(com.slimycircuits.core.Ids.<net.minecraft.world.entity.Mob>entity("minecraft:pig"), 3, 2, 2);
+        int[] near = {0};
+        steps(h, 6,
+                () -> {
+                    near[0] = sent(h, pos, FRONT);
+                    h.assertTrue(near[0] > 0, "a pig a block away is seen in mobs mode");
+                    var far = h.absolutePos(new BlockPos(3, 2, 1));
+                    pig.setPos(far.getX() + 0.5, far.getY(), far.getZ() + 0.5);
+                },
+                () -> {
+                    int v = sent(h, pos, FRONT);
+                    h.assertTrue(v > 0 && v < near[0], "a pig further away reads lower, got " + v + " against " + near[0]);
+                    f.setting = 0;
+                    f.start = h.getLevel().getGameTime();
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 0, "players mode ignores the pig");
+                    f.setting = 1;
+                    f.start = h.getLevel().getGameTime();
+                    pig.discard();
+                },
+                () -> h.assertTrue(sent(h, pos, FRONT) == 0, "nobody in range reads 0"));
+    }
+
+    public static void gelPressurePad(GameTestHelper h) {
+        BlockPos pos = centre(h);
+        Face f = part(h, pos, Part.GEL_PRESSURE_PAD, FRONT);
+        var level = h.getLevel();
+        // armor stands do not push each other off the pad; the pig is the one mob
+        h.spawnWithNoFreeWill(com.slimycircuits.core.Ids.<net.minecraft.world.entity.Mob>entity("minecraft:pig"), 3, 2, 3);
+        for (int i = 0; i < 2; i++) h.spawn(com.slimycircuits.core.Ids.<net.minecraft.world.entity.Entity>entity("minecraft:armor_stand"), 3, 2, 3);
+        steps(h, 5,
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 3, "three things on the pad give 3, got " + sent(h, pos, FRONT));
+                    h.spawnItem(net.minecraft.world.item.Items.STICK, 3.5f, 2.05f, 3.5f);
+                    h.spawnItem(net.minecraft.world.item.Items.STONE, 3.5f, 2.05f, 3.5f);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 5, "two dropped items add two in anything mode, got " + sent(h, pos, FRONT));
+                    f.setting = 1;
+                    f.start = level.getGameTime();
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 1, "mobs mode counts only the pig, got " + sent(h, pos, FRONT));
+                    f.setting = 2;
+                    f.start = level.getGameTime();
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 0, "players mode counts nobody here");
+                    clearItems(h, pos);
+                });
+    }
+
+    public static void dropSensor(GameTestHelper h) {
+        BlockPos pos = centre(h);
+        Face f = part(h, pos, Part.DROP_SENSOR, FRONT);
+        var level = h.getLevel();
+        f.text = Ids.id(net.minecraft.world.item.Items.IRON_INGOT);
+        steps(h, 6,
+                () -> {
+                    floor(h, 3, 2);
+                    h.spawnItem(net.minecraft.world.item.Items.STICK, 3.5f, 2.1f, 2.5f);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 0, "a stick does not match an iron ingot sample");
+                    for (int i = 0; i < 3; i++) h.spawnItem(net.minecraft.world.item.Items.IRON_INGOT, 3.5f, 2.1f, 2.5f);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 15, "matching ingots turn it on");
+                    f.setting = 1;
+                    f.start = level.getGameTime();
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 3, "count mode gives the number of ingots, got " + sent(h, pos, FRONT));
+                    clearItems(h, pos);
+                },
+                () -> h.assertTrue(sent(h, pos, FRONT) == 0, "no items gives 0"));
+    }
+
+    /** Points a player's view from where it stands toward {@code at}. */
+    static void aim(net.minecraft.world.entity.player.Player p, net.minecraft.world.phys.Vec3 at) {
+        var d = at.subtract(p.getEyePosition());
+        float yaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z));
+        float pitch = (float) -Math.toDegrees(Math.atan2(d.y, Math.sqrt(d.x * d.x + d.z * d.z)));
+        p.setYRot(yaw);
+        p.setXRot(pitch);
+        p.setYHeadRot(yaw);
+    }
+
+    public static void glanceSensor(GameTestHelper h) {
+        BlockPos pos = centre(h);
+        part(h, pos, Part.GLANCE_SENSOR, FRONT);
+        var level = h.getLevel();
+        var c = com.slimycircuits.core.WorldSensors.faceCentre(pos, Direction.DOWN.ordinal());
+        var p = TestPlayers.inLevel(h);
+        var stand = h.absolutePos(new BlockPos(3, 2, 5));
+        p.setPos(stand.getX() + 0.5, stand.getY(), stand.getZ() + 0.5);
+        aim(p, c);
+        BlockPos between = pos.relative(BACK);
+        steps(h, 5,
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 15, "a player looking at it turns it on, got " + sent(h, pos, FRONT));
+                    p.setYRot(p.getYRot() + 180);
+                    p.setYHeadRot(p.getYRot());
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 0, "a player looking away leaves it off");
+                    aim(p, c);
+                    level.setBlock(between, Blocks.STONE.defaultBlockState(), 3);
+                },
+                () -> {
+                    h.assertTrue(sent(h, pos, FRONT) == 0, "a block in between hides it");
+                    level.setBlock(between, Blocks.AIR.defaultBlockState(), 3);
+                    // mock players stay in the level's player list, so move it well out of range
+                    p.setPos(p.getX(), p.getY() + 200, p.getZ());
+                });
+    }
+
+    public static void sculkPaste(GameTestHelper h) {
+        BlockPos pos = centre(h);
+        Face f = part(h, pos, Part.SCULK_PASTE, FRONT);
+        var level = h.getLevel();
+        var event = net.minecraft.world.level.gameevent.GameEvent.BLOCK_PLACE;
+        int freq = net.minecraft.world.level.gameevent.vibrations.VibrationSystem.getGameEventFrequency(event);
+        int hold = CircuitTimings.of(level).sculkHold;
+        int[] far = {0};
+        // first tick lists the part as a listener; the event comes after
+        h.runAfterDelay(2, () -> level.gameEvent((net.minecraft.world.entity.Entity) null, event, pos.relative(FRONT, 3)));
+        h.runAfterDelay(4, () -> h.assertTrue(sent(h, pos, FRONT) == freq,
+                "a block placed 3 away gives its frequency " + freq + ", got " + sent(h, pos, FRONT)));
+        h.runAfterDelay(4 + hold + 2, () -> {
+            h.assertTrue(sent(h, pos, FRONT) == 0, "after the hold it drops to 0");
+            f.setting = 1;
+            level.gameEvent((net.minecraft.world.entity.Entity) null, event, pos.relative(FRONT, 6));
+        });
+        h.runAfterDelay(4 + hold + 5, () -> {
+            far[0] = sent(h, pos, FRONT);
+            h.assertTrue(far[0] > 0, "distance mode hears a block 6 away");
+            level.gameEvent((net.minecraft.world.entity.Entity) null, event, pos.relative(FRONT, 1));
+        });
+        h.runAfterDelay(4 + hold + 8, () -> {
+            h.assertTrue(sent(h, pos, FRONT) > far[0], "closer gives more, got " + sent(h, pos, FRONT) + " against " + far[0]);
+            h.succeed();
+        });
+    }
+
+    public static void decoder(GameTestHelper h) {
+        var level = h.getLevel();
+        Direction left = LEFT, right = RIGHT;
+        BlockPos d = centre(h), e = d.relative(BACK);
+        part(h, e, Part.ENCODER, FRONT);
+        part(h, d, Part.DECODER, FRONT);
+        for (int i = 0; i < 8; i++) {
+            int bits = i;
+            h.runAfterDelay(8 * i + 2, () -> {
+                power(h, e.relative(left), (bits & 1) != 0);
+                power(h, e.relative(BACK), (bits & 2) != 0);
+                power(h, e.relative(right), (bits & 4) != 0);
+            });
+            h.runAfterDelay(8 * i + 9, () -> {
+                String got = sent(h, d, left) + "/" + sent(h, d, FRONT) + "/" + sent(h, d, right);
+                h.assertTrue(sent(h, d, left) == ((bits & 1) != 0 ? 15 : 0) && sent(h, d, FRONT) == ((bits & 2) != 0 ? 15 : 0)
+                        && sent(h, d, right) == ((bits & 4) != 0 ? 15 : 0), "encoder bits " + bits + " come back out as left/front/right, got " + got);
+            });
+        }
+        // Bands: a comparator reading a barrel feeds levels 3, 8 and 13.
+        BlockPos b = h.absolutePos(new BlockPos(1, 2, 1)), cmp = b.relative(BACK), barrel = cmp.relative(BACK);
+        int[] stacks = {4, 14, 24}, want = {1, 2, 4};
+        h.runAfterDelay(70, () -> {
+            part(h, b, Part.DECODER, FRONT).setting = 1;
+            level.setBlock(cmp.below(), Blocks.STONE.defaultBlockState(), 3);
+            level.setBlock(cmp, Blocks.COMPARATOR.defaultBlockState().setValue(net.minecraft.world.level.block.ComparatorBlock.FACING, BACK), 3);
+            level.setBlock(barrel, Blocks.BARREL.defaultBlockState(), 3);
+        });
+        for (int i = 0; i < 3; i++) {
+            int k = i;
+            h.runAfterDelay(72 + 10 * i, () -> fillBarrel(h, barrel, stacks[k]));
+            h.runAfterDelay(80 + 10 * i, () -> {
+                int in = level.getSignal(cmp, FRONT);
+                int got = (sent(h, b, left) > 0 ? 1 : 0) | (sent(h, b, FRONT) > 0 ? 2 : 0) | (sent(h, b, right) > 0 ? 4 : 0);
+                h.assertTrue(got == want[k], "bands mode at level " + in + " lights " + want[k] + ", got " + got);
+            });
+        }
+        h.runAfterDelay(102, h::succeed);
+    }
+
+    public static void sequencer(GameTestHelper h) {
+        BlockPos loop = centre(h), clocked = h.absolutePos(new BlockPos(1, 2, 3));
+        Face f = part(h, loop, Part.SEQUENCER, FRONT);
+        f.setting = 2;
+        f.start = h.getLevel().getGameTime();
+        int step = CircuitTimings.of(h.getLevel()).sequencerSteps[2];
+        Direction[] order = {FRONT, RIGHT, BACK, LEFT};
+        int end = 2 + step * 6;
+        int[] which = trace(h, 2, end, () -> {
+            int on = -1, n = 0;
+            for (int k = 0; k < 4; k++) if (sent(h, loop, order[k]) > 0) { on = k; n++; }
+            return n == 1 ? on + 1 : n == 0 ? 0 : 9;
+        });
+        h.runAfterDelay(end + 1, () -> {
+            int run = 1, runs = 0;
+            for (int t = 3; t <= end; t++) {
+                h.assertTrue(which[t] >= 1 && which[t] <= 4, "exactly one side is on at tick " + t + ", got code " + which[t]);
+                if (which[t] == which[t - 1]) { run++; continue; }
+                h.assertTrue(which[t] == which[t - 1] % 4 + 1, "sides go front, right, back, left; saw " + which[t - 1] + " then " + which[t]);
+                if (runs++ > 0) h.assertTrue(run == step, "each side stays on one step of " + step + ", saw " + run);
+                run = 1;
+            }
+            h.assertTrue(runs >= 4, "the loop moved through the sides, saw " + runs + " changes");
+        });
+        part(h, clocked, Part.SEQUENCER, FRONT).setting = 5;
+        BlockPos in = clocked.relative(BACK);
+        Direction[] walk = {LEFT, FRONT, RIGHT};
+        int base = end + 3;
+        h.runAfterDelay(base, () -> h.assertTrue(sent(h, clocked, LEFT) + sent(h, clocked, FRONT) + sent(h, clocked, RIGHT) == 0,
+                "clocked mode starts with nothing on"));
+        for (int i = 0; i < 3; i++) {
+            int k = i;
+            h.runAfterDelay(base + 1 + 8 * i, () -> power(h, in, true));
+            h.runAfterDelay(base + 5 + 8 * i, () -> power(h, in, false));
+            h.runAfterDelay(base + 7 + 8 * i, () -> {
+                if (k == 0) {
+                    var p = TestPlayers.inLevel(h);
+                    var ray = floorRay(clocked);
+                    Interact.use(h.getLevel(), p, clocked, ray[0], ray[1]);
+                    Face clicked = Circuits.at(h.getLevel(), clocked).face(Direction.DOWN.ordinal());
+                    h.assertTrue(clicked.count == 1 && clicked.setting == 5, "plain click preserves the clocked step and mode");
+                }
+                for (Direction d : walk) h.assertTrue((sent(h, clocked, d) > 0) == (d == walk[k]),
+                        "edge " + (k + 1) + " lights only " + walk[k] + ", " + d + " reads " + sent(h, clocked, d));
+            });
+        }
+        h.runAfterDelay(base + 30, h::succeed);
+    }
+
+    public static void stateCell(GameTestHelper h) {
+        BlockPos pos = centre(h), rear = pos.relative(BACK), left = pos.relative(LEFT);
+        part(h, pos, Part.STATE_CELL, FRONT);
+        int len = CircuitTimings.of(h.getLevel()).stateCellSeconds[0] * 20;
+        int[] fr = trace(h, 2, 150, () -> sent(h, pos, FRONT));
+        int[] rt = trace(h, 2, 150, () -> sent(h, pos, RIGHT));
+        h.runAfterDelay(3, () -> power(h, rear, true));
+        h.runAfterDelay(5, () -> power(h, rear, false));
+        h.runAfterDelay(40, () -> {
+            int on = highs(fr, 2, 39);
+            h.assertTrue(Math.abs(on - len) <= 1, "the front stays on for the count of " + len + " ticks, saw " + on);
+            h.assertTrue(highs(rt, 2, 39) == Logic.PULSE_LEN, "the right pulses once at the end, saw " + highs(rt, 2, 39));
+            int pulse = rises(rt, 2, 39).get(0), fallFront = rises(fr, 2, 39).get(0) + on;
+            h.assertTrue(Math.abs(pulse - fallFront) <= 1, "the pulse comes as the count ends");
+            power(h, rear, true);
+        });
+        h.runAfterDelay(42, () -> power(h, rear, false));
+        h.runAfterDelay(50, () -> power(h, rear, true));
+        h.runAfterDelay(52, () -> power(h, rear, false));
+        h.runAfterDelay(90, () -> {
+            int start = rises(fr, 39, 89).get(0), w = width(fr, start, 89);
+            h.assertTrue(Math.abs(w - (len + 10)) <= 1, "a new edge mid-count restarts it, front on " + w + " ticks");
+            power(h, rear, true);
+        });
+        h.runAfterDelay(92, () -> power(h, rear, false));
+        h.runAfterDelay(100, () -> power(h, left, true));
+        h.runAfterDelay(140, () -> {
+            h.assertTrue(highs(rt, 90, 139) == 0, "a cancel on the left gives no pulse");
+            h.assertTrue(highs(fr, 103, 139) == 0, "a cancel on the left stops the count");
+            power(h, left, false);
+            h.succeed();
+        });
+    }
+
+    public static void pulseExtender(GameTestHelper h) {
+        BlockPos pos = centre(h), rear = pos.relative(BACK);
+        Face f = part(h, pos, Part.PULSE, FRONT);
+        f.setting = 2;
+        f.count = 2;
+        int len = Logic.stretchTicks(f, CircuitTimings.of(h.getLevel()));
+        int[] r = trace(h, 2, 110, () -> sent(h, pos, FRONT));
+        h.runAfterDelay(5, () -> power(h, rear, true));
+        h.runAfterDelay(7, () -> power(h, rear, false));
+        h.runAfterDelay(50, () -> power(h, rear, true));
+        h.runAfterDelay(52, () -> power(h, rear, false));
+        h.runAfterDelay(60, () -> power(h, rear, true));
+        h.runAfterDelay(62, () -> power(h, rear, false));
+        h.runAfterDelay(111, () -> {
+            h.assertTrue(highs(r, 2, 49) == len, "a 2 tick input gives a " + len + " tick pulse, saw " + highs(r, 2, 49));
+            int start = rises(r, 49, 110).get(0), w = width(r, start, 110);
+            h.assertTrue(w == len + 10, "an edge while on restarts the length, saw " + w + " ticks");
+            h.succeed();
+        });
+    }
+
+    public static void jellyJar(GameTestHelper h) {
+        BlockPos pos = centre(h), rear = pos.relative(BACK);
+        part(h, pos, Part.JELLY_JAR, FRONT);
+        var t = CircuitTimings.of(h.getLevel());
+        int drain = t.jarDrain[0], off = 23, empty = off + drain * 7, pulse = empty + 5;
+        int[] r = trace(h, 2, pulse + 20, () -> sent(h, pos, FRONT));
+        h.runAfterDelay(3, () -> power(h, rear, true));
+        h.runAfterDelay(off, () -> power(h, rear, false));
+        h.runAfterDelay(pulse, () -> power(h, rear, true));
+        h.runAfterDelay(pulse + 2, () -> power(h, rear, false));
+        h.runAfterDelay(pulse + 21, () -> {
+            int top = r[off];
+            h.assertTrue(top >= 20 / t.jarFill - 1 && top <= 20 / t.jarFill, "20 ticks of power fill it to about " + 20 / t.jarFill + ", got " + top);
+            for (int k = off + 1; k <= empty; k++) h.assertTrue(r[k] <= r[k - 1] && r[k - 1] - r[k] <= 1, "it drains one level at a time");
+            int drop = 0;
+            for (int k = off + 1; k <= empty && r[k] > 0; k++) if (r[k] < r[k - 1]) drop = k;
+            h.assertTrue(r[empty] == 0, "it drains to 0 by " + drain + " ticks a level, still at " + r[empty]);
+            List<Integer> steps = new ArrayList<>();
+            for (int k = off + 1; k <= empty; k++) if (r[k] < r[k - 1]) steps.add(k);
+            for (int k = 1; k < steps.size(); k++) h.assertTrue(steps.get(k) - steps.get(k - 1) == drain, "drain steps are " + drain + " ticks apart");
+            int most = 0;
+            for (int k = pulse; k <= pulse + 20; k++) most = Math.max(most, r[k]);
+            h.assertTrue(most <= 1, "a 2 tick pulse leaves at most 1, got " + most);
+            h.succeed();
+        });
+    }
+
+    /** Clicks the Combination Pad button {@code b} on a floor face at pos, the way a player's ray would. */
+    static void press(GameTestHelper h, net.minecraft.world.entity.player.Player p, BlockPos pos, int b) {
+        Vec3 spot = Interact.faceSpot(Direction.DOWN.ordinal(), FRONT.ordinal(), Living.PAD_X[b % 3] / 16.0, Living.PAD_Y[b / 3] / 16.0)
+                .add(pos.getX(), pos.getY(), pos.getZ());
+        Interact.use(h.getLevel(), p, pos, spot.add(0, 0.3, 0), spot.add(0, -0.05, 0));
+    }
+
+    public static void combinationPad(GameTestHelper h) {
+        BlockPos pos = centre(h);
+        Face f = part(h, pos, Part.COMBINATION_PAD, FRONT);
+        var t = CircuitTimings.of(h.getLevel());
+        var p = TestPlayers.inLevel(h);
+        int[] code = {0, 4, 8, 2, 6, 1, 3, 5};
+        int n = t.padCodeLength, open = t.padOpenTicks;
+        for (int b = 0; b < 9; b++) {
+            Vec3 spot = Interact.faceSpot(Direction.DOWN.ordinal(), FRONT.ordinal(), Living.PAD_X[b % 3] / 16.0, Living.PAD_Y[b / 3] / 16.0);
+            double[] xy = Interact.faceXY(Direction.DOWN.ordinal(), FRONT.ordinal(), spot);
+            h.assertTrue(Living.padButton(xy[0], xy[1]) == b, "button " + b + " maps back to itself");
+        }
+        press(h, p, pos, 7);
+        f.due = h.getLevel().getGameTime();
+        int at = 3;
+        h.runAfterDelay(2, () -> h.assertTrue(f.extra[0] == 0 && f.extra[1] == 0 && f.extra[4] == 0, "setup timeout discards the partial code"));
+        for (int i = 0; i < n; i++) { int b = code[i]; h.runAfterDelay(at++, () -> press(h, p, pos, b)); }
+        int setDone = at;
+        h.runAfterDelay(setDone, () -> h.assertTrue(f.extra[5] != 0 && sent(h, pos, FRONT) == 0, "the first " + n + " presses set the code and do not open it"));
+        at += 2;
+        for (int i = 0; i < n; i++) { int b = code[i]; h.runAfterDelay(at++, () -> press(h, p, pos, b)); }
+        int opened = at + 1;
+        h.runAfterDelay(opened, () -> h.assertTrue(sent(h, pos, FRONT) == 15, "the right order turns the front on"));
+        int closed = opened + open + 2;
+        h.runAfterDelay(closed, () -> h.assertTrue(sent(h, pos, FRONT) == 0, "it turns off after " + open + " ticks"));
+        at = closed + 1;
+        // Wrong order: first, second, then a wrong button, then the rest.
+        int[] wrong = new int[n];
+        for (int i = 0; i < n; i++) wrong[i] = code[i];
+        wrong[2] = code[2] == 7 ? 6 : 7;
+        for (int i = 0; i < n; i++) { int b = wrong[i]; h.runAfterDelay(at++, () -> press(h, p, pos, b)); }
+        int wrongEnd = at + 2;
+        h.runAfterDelay(wrongEnd, () -> h.assertTrue(sent(h, pos, FRONT) == 0, "a wrong order does not open it"));
+        at = wrongEnd + 1;
+        // Half an entry, then the timeout, then the rest: the rest alone does not open it.
+        int half = n / 2;
+        for (int i = 0; i < half; i++) { int b = code[i]; h.runAfterDelay(at++, () -> press(h, p, pos, b)); }
+        at += t.padTimeout + 2;
+        h.runAfterDelay(at - 1, () -> h.assertTrue(f.extra[2] == 0, "the timeout clears a half entry"));
+        for (int i = half; i < n; i++) { int b = code[i]; h.runAfterDelay(at++, () -> press(h, p, pos, b)); }
+        int last = at + 2;
+        h.runAfterDelay(last, () -> {
+            h.assertTrue(sent(h, pos, FRONT) == 0, "the second half after a timeout does not open it");
+            p.setPos(p.getX(), p.getY() + 200, p.getZ());
+            h.succeed();
+        });
+    }
+
+    /** A player's look ray at the middle of the floor face at pos: {from, to}. */
+    static Vec3[] floorRay(BlockPos pos) {
+        Vec3 spot = Interact.faceSpot(Direction.DOWN.ordinal(), FRONT.ordinal(), 0.5, 0.5).add(pos.getX(), pos.getY(), pos.getZ());
+        return new Vec3[] {spot.add(0, 0.3, 0), spot.add(0, -0.05, 0)};
+    }
+
+    public static void waxSeal(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos pos = centre(h);
+        Face f = part(h, pos, Part.TIMER, FRONT);
+        var a = TestPlayers.inLevel(h);
+        var b = TestPlayers.inLevel(h);
+        a.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        Vec3[] r = floorRay(pos);
+        var comb = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.HONEYCOMB, 2);
+        h.assertTrue(Interact.useItem(level, a, pos, r[0], r[1], comb), "honeycomb seals the face");
+        h.assertTrue(a.getUUID().equals(f.owner) && comb.getCount() == 1, "the seal records its owner and uses one honeycomb");
+        h.assertTrue(!Interact.useItem(level, a, pos, r[0], r[1], comb), "a sealed face takes no more honeycomb");
+        h.assertTrue(!Ids.isOp(b), "the second test player is not an operator");
+        h.assertTrue(Interact.lockedOut(f, b) && !Interact.lockedOut(f, a), "only others are locked out");
+        int before = f.setting;
+        Interact.use(level, b, pos, r[0], r[1]);
+        h.assertTrue(f.setting == before, "someone else's right click does not change a sealed Timer");
+        Interact.use(level, a, pos, r[0], r[1]);
+        h.assertTrue(f.setting != before, "the sealer's right click still changes it");
+        var axe = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_AXE);
+        Interact.useItem(level, b, pos, r[0], r[1], axe);
+        h.assertTrue(f.owner != null, "someone else's axe does not take the seal off");
+        // The seal survives a save and load of the block.
+        CircuitBE be = Circuits.at(level, pos);
+        int[] faces = be.packFaces(), owners = be.packOwners();
+        be.unpackFaces(faces);
+        be.unpackOwners(owners);
+        Face back = be.faces[Direction.DOWN.ordinal()];
+        h.assertTrue(a.getUUID().equals(back.owner), "the seal survives save and load");
+        clearItems(h, pos);
+        h.assertTrue(Interact.useItem(level, a, pos, r[0], r[1], axe), "the sealer's axe takes the seal off");
+        h.assertTrue(back.owner == null, "the seal is gone");
+        h.assertTrue(axe.getDamageValue() == 1, "one successful scrape wears the axe once");
+        h.runAfterDelay(2, () -> {
+            var drops = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(pos).inflate(1.5),
+                    e -> e.getItem().is(net.minecraft.world.item.Items.HONEYCOMB));
+            h.assertTrue(!drops.isEmpty(), "unsealing gives the honeycomb back");
+            clearItems(h, pos);
+            a.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+            for (int kind : new int[]{Face.REPEATER, Face.COMPARATOR}) {
+                Face sticky = face(h, pos, kind, 0, FRONT, 0);
+                h.assertTrue(Interact.useItem(level, a, pos, r[0], r[1], comb) && sticky.owner != null, "sticky part accepts wax");
+                h.assertTrue(Interact.useItem(level, a, pos, r[0], r[1], axe) && sticky.owner == null, "sticky part can be unsealed");
+            }
+            h.assertTrue(axe.getDamageValue() == 1, "creative scraping preserves the axe");
+            h.assertTrue(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                    new net.minecraft.world.phys.AABB(pos).inflate(1.5), e -> e.getItem().is(net.minecraft.world.item.Items.HONEYCOMB)).isEmpty(),
+                    "creative scraping gives no honeycomb");
+            a.setPos(a.getX(), a.getY() + 200, a.getZ());
+            b.setPos(b.getX(), b.getY() + 200, b.getZ());
+            h.succeed();
+        });
+    }
+
+    /**
+     * Seal edge cases: every part type refuses someone else's right click once sealed, sealed paste refuses someone
+     * else's new arms, and a sealed face that is broken, loses its support or is built over gives its honeycomb back.
+     */
+    public static void waxEdges(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos pos = centre(h);
+        var a = TestPlayers.inLevel(h);
+        var b = TestPlayers.inLevel(h);
+        a.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        b.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        h.assertTrue(!Ids.isOp(b), "the second test player is not an operator");
+        Vec3[] r = floorRay(pos);
+        var comb = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.HONEYCOMB, 64);
+        int sealedParts = 0;
+        for (Part p : Part.ALL) {
+            if (!com.slimycircuits.core.Group.enabled(p.ordinal())) continue;
+            Face f = part(h, pos, p, FRONT);
+            comb.setCount(64); // survival sealing uses one each, and there are more parts than a stack
+            h.assertTrue(Interact.useItem(level, a, pos, r[0], r[1], comb) && a.getUUID().equals(f.owner), p + " takes the seal");
+            if (p == Part.COMBINATION_PAD) {
+                // Sealed before any code was set: someone else's presses must not set one.
+                press(h, b, pos, 4);
+                h.assertTrue(f.extra[1] == 0 && f.extra[5] == 0, "someone else cannot set the code of a sealed pad");
+                press(h, a, pos, 4);
+                h.assertTrue(f.extra[1] == 1, "the sealer sets the code of a sealed pad");
+                continue;
+            }
+            int[] before = f.save();
+            String text = f.text;
+            Interact.use(level, b, pos, r[0], r[1]);
+            b.setShiftKeyDown(true);
+            Interact.use(level, b, pos, r[0], r[1]);
+            b.setShiftKeyDown(false);
+            h.assertTrue(java.util.Arrays.equals(before, f.save()) && text.equals(f.text), "someone else's clicks leave a sealed " + p + " as it was");
+            sealedParts++;
+        }
+        h.assertTrue(sealedParts > 20, "the seal was tried on every part type, " + sealedParts);
+        // Sealed paste: someone else cannot add arms, the sealer can.
+        Face paste = face(h, pos, Face.PASTE, 0, FRONT, bit(Direction.EAST));
+        paste.owner = null;
+        h.assertTrue(Interact.useItem(level, a, pos, r[0], r[1], comb) && paste.owner != null, "honeycomb seals paste");
+        Vec3 west = new Vec3(pos.getX() + 0.1, pos.getY(), pos.getZ() + 0.5);
+        h.assertTrue(Interact.placePaste(level, b, pos.below(), Direction.UP, west, 64) == 0 && paste.arms == bit(Direction.EAST),
+                "someone else cannot add an arm to sealed paste");
+        h.assertTrue(Interact.placePaste(level, a, pos.below(), Direction.UP, west, 64) == 1 && paste.hasArm(Direction.WEST),
+                "the sealer can add an arm to sealed paste");
+        // Broken by hand in Survival: the part and its honeycomb come back.
+        clearItems(h, pos);
+        Face timer = part(h, pos, Part.TIMER, FRONT);
+        Interact.useItem(level, a, pos, r[0], r[1], comb);
+        h.assertTrue(timer.owner != null && Interact.remove(level, b, pos, r[0], r[1], true), "a sealed face can still be broken");
+        var area = new net.minecraft.world.phys.AABB(pos).inflate(1.5);
+        h.assertTrue(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, area,
+                e -> e.getItem().is(net.minecraft.world.item.Items.HONEYCOMB)).size() == 1, "breaking a sealed face gives its honeycomb back");
+        clearItems(h, pos);
+        // An unsealed face gives no honeycomb.
+        part(h, pos, Part.TIMER, FRONT);
+        Interact.remove(level, b, pos, r[0], r[1], true);
+        h.assertTrue(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, area,
+                e -> e.getItem().is(net.minecraft.world.item.Items.HONEYCOMB)).isEmpty(), "an unsealed face gives no honeycomb");
+        // Support gone, then built over: each refund pile holds the honeycomb.
+        for (int way = 0; way < 2; way++) {
+            for (var pile : level.getEntitiesOfClass(com.slimycircuits.core.RefundPile.class, area.inflate(1))) pile.discard();
+            part(h, pos, Part.TIMER, FRONT);
+            Interact.useItem(level, a, pos, r[0], r[1], comb);
+            if (way == 0) level.setBlock(pos.below(), Blocks.AIR.defaultBlockState(), 3);
+            else level.setBlock(pos, Blocks.STONE.defaultBlockState(), 3);
+            int combs = 0;
+            for (var pile : level.getEntitiesOfClass(com.slimycircuits.core.RefundPile.class, area.inflate(1))) combs += pile.countItem(net.minecraft.world.item.Items.HONEYCOMB);
+            h.assertTrue(combs == 1, (way == 0 ? "a sealed face that loses its support" : "a sealed face that is built over") + " gives its honeycomb back, " + combs);
+            level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+        }
+        a.setPos(a.getX(), a.getY() + 200, a.getZ());
+        b.setPos(b.getX(), b.getY() + 200, b.getZ());
+        h.succeed();
+    }
+
+    public static void pager(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos tx = h.absolutePos(new BlockPos(1, 2, 3));
+        // Channels 13 and 14 so the wireless test's channel 3 never overlaps this one.
+        part(h, tx, Part.TX, FRONT).setting = 13;
+        var pl = TestPlayers.inLevel(h);
+        var item = com.slimycircuits.mod.SlimyCircuits.PAGER.get();
+        var three = new net.minecraft.world.item.ItemStack(item);
+        var four = new net.minecraft.world.item.ItemStack(item);
+        com.slimycircuits.mod.PagerItem.set(three, com.slimycircuits.core.Pager.CHANNEL, 13);
+        com.slimycircuits.mod.PagerItem.set(four, com.slimycircuits.core.Pager.CHANNEL, 14);
+        pl.getInventory().setItem(10, three);
+        pl.getInventory().setItem(11, four);
+        int beat = CircuitTimings.of(level).pagerBeat;
+        h.onEachTick(() -> pl.getInventory().tick());
+        h.runAfterDelay(2, () -> {
+            h.assertTrue(!com.slimycircuits.mod.PagerItem.lit(pl.getInventory().getItem(10)), "a pager is dark while its channel is off");
+            power(h, tx.relative(BACK), true);
+        });
+        h.runAfterDelay(4 + beat, () -> {
+            h.assertTrue(com.slimycircuits.mod.PagerItem.lit(pl.getInventory().getItem(10)), "a pager lights within a beat of its channel turning on");
+            h.assertTrue(!com.slimycircuits.mod.PagerItem.lit(pl.getInventory().getItem(11)), "a pager on another channel stays dark");
+            power(h, tx.relative(BACK), false);
+        });
+        h.runAfterDelay(8 + 2 * beat, () -> {
+            h.assertTrue(!com.slimycircuits.mod.PagerItem.lit(pl.getInventory().getItem(10)), "the pager goes dark when the transmitter stops");
+            pl.setPos(pl.getX(), pl.getY() + 200, pl.getZ());
+            h.succeed();
+        });
+    }
+
+    public static void crossover(GameTestHelper h) {
+        BlockPos c = centre(h), back = c.relative(BACK), left = c.relative(LEFT);
+        part(h, c, Part.CROSSOVER, FRONT);
+        BlockPos f1 = c.relative(FRONT), f2 = f1.relative(FRONT);
+        BlockPos kick = c.relative(RIGHT, 2).relative(FRONT, 2);
+        Face[] loop = new Face[7];
+        steps(h, 4,
+                () -> power(h, back, true),
+                () -> {
+                    h.assertTrue(sent(h, c, FRONT) == 15 && sent(h, c, RIGHT) == 0, "the back line reaches the front and not the right");
+                    h.assertTrue(sent(h, c, LEFT) == 0 && sent(h, c, BACK) == 0, "nothing goes back out of the inputs");
+                    power(h, back, false);
+                    power(h, left, true);
+                },
+                () -> {
+                    h.assertTrue(sent(h, c, RIGHT) == 15 && sent(h, c, FRONT) == 0, "the left line reaches the right and not the front");
+                    power(h, back, true);
+                },
+                () -> {
+                    h.assertTrue(sent(h, c, RIGHT) == 15 && sent(h, c, FRONT) == 15, "both lines run at once");
+                    power(h, left, false);
+                },
+                () -> {
+                    h.assertTrue(sent(h, c, RIGHT) == 0 && sent(h, c, FRONT) == 15, "each line keeps its own level");
+                    power(h, back, false);
+                    // A paste loop from the right output back round to the left input, with a side arm to start it.
+                    loop[0] = face(h, c.relative(RIGHT), Face.PASTE, 0, FRONT, bit(LEFT) | bit(FRONT));
+                    loop[1] = face(h, c.relative(RIGHT).relative(FRONT), Face.PASTE, 0, FRONT, bit(BACK) | bit(FRONT));
+                    loop[2] = face(h, c.relative(RIGHT).relative(FRONT, 2), Face.PASTE, 0, FRONT, bit(BACK) | bit(LEFT) | bit(RIGHT));
+                    loop[3] = face(h, f2, Face.PASTE, 0, FRONT, bit(RIGHT) | bit(LEFT));
+                    loop[4] = face(h, c.relative(LEFT).relative(FRONT, 2), Face.PASTE, 0, FRONT, bit(RIGHT) | bit(BACK));
+                    loop[5] = face(h, c.relative(LEFT).relative(FRONT), Face.PASTE, 0, FRONT, bit(FRONT) | bit(BACK));
+                    loop[6] = face(h, left, Face.PASTE, 0, FRONT, bit(FRONT) | bit(RIGHT));
+                    power(h, kick, true);
+                },
+                () -> {
+                    h.assertTrue(sent(h, c, RIGHT) > 0, "the loop carries the start signal through the crossover");
+                    power(h, kick, false);
+                },
+                () -> {}, () -> {}, () -> {}, () -> {},
+                () -> {
+                    h.assertTrue(sent(h, c, RIGHT) == 0, "a paste loop through the crossover does not hold itself on");
+                    for (Face lf : loop) h.assertTrue(lf.power == 0, "the loop paste empties");
+                });
     }
 }

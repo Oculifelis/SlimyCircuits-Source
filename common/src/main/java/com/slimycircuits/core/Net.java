@@ -132,6 +132,30 @@ public final class Net {
         }
     }
 
+    /**
+     * The paste faces joined to any paste on the circuit at {@code pos}, breadth first, at most {@code cap} of them.
+     * Used by the Paste Probe to outline a network; reads only, works on either side.
+     */
+    public static List<Circuits.Spot> trace(Level level, BlockPos pos, int cap) {
+        List<Circuits.Spot> out = new ArrayList<>();
+        CircuitBE be = Circuits.at(level, pos);
+        if (be == null || cap <= 0) return out;
+        Set<Circuits.Spot> seen = new HashSet<>();
+        ArrayDeque<Node> queue = new ArrayDeque<>();
+        for (int s = 0; s < 6; s++) {
+            Node n = make(level, pos, s);
+            if (n != null && seen.add(Circuits.key(pos, s))) queue.add(n);
+        }
+        while (!queue.isEmpty() && out.size() < cap) {
+            Node n = queue.poll();
+            out.add(Circuits.key(n.pos, n.side));
+            for (Node m : neighbours(level, n)) {
+                if (seen.add(Circuits.key(m.pos, m.side))) queue.add(m);
+            }
+        }
+        return out;
+    }
+
     private static void warn(Level level, BlockPos pos) {
         long now = System.currentTimeMillis();
         if (now - lastWarn < WARN_GAP_MS) return;

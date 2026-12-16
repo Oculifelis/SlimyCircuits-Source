@@ -35,7 +35,7 @@ public class CircuitItem extends Item {
         boolean free = player.isCreative();
         boolean done;
         if (kind == PASTE) {
-            int used = Interact.placePaste(level, player, ctx.getClickedPos(), ctx.getClickedFace(), ctx.getClickLocation(), free ? 64 : stack.getCount());
+            int used = Interact.placePaste(level, player, ctx.getClickedPos(), ctx.getClickedFace(), ctx.getClickLocation(), free ? 64 : stack.getCount(), part);
             done = used > 0;
             if (done && !free) stack.shrink(used);
         } else {
