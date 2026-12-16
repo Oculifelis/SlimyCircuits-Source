@@ -35,14 +35,14 @@ public class CircuitBlock extends BaseEntityBlock {
     public static final MapCodec<CircuitBlock> CODEC = simpleCodec(CircuitBlock::new);
 
     public CircuitBlock(Properties props) {
-        super(props);
-        registerDefaultState(stateDefinition.any().setValue(CircuitBE.TICKING, true));
+        super(props.lightLevel(st -> st.getValue(CircuitBE.LIGHT)));
+        registerDefaultState(stateDefinition.any().setValue(CircuitBE.TICKING, true).setValue(CircuitBE.LIGHT, 0));
         Circuits.BLOCK = this;
     }
 
     @Override
     protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(CircuitBE.TICKING);
+        builder.add(CircuitBE.TICKING, CircuitBE.LIGHT);
     }
 
     @Override
@@ -57,7 +57,7 @@ public class CircuitBlock extends BaseEntityBlock {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
-        return level.getBlockEntity(pos) instanceof CircuitBE be ? Interact.shape(be) : Shapes.create(Interact.plate(0));
+        return level.getBlockEntity(pos) instanceof CircuitBE be ? Interact.shapeFor(be, ctx) : Shapes.create(Interact.plate(0));
     }
 
     @Override
@@ -82,8 +82,9 @@ public class CircuitBlock extends BaseEntityBlock {
 
     @Override
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        // A solve put off because it came too deep inside other updates.
+        // A solve put off because it came too deep inside other updates, or a light change held back by the debounce.
         Net.solveAround(level, pos);
+        if (level.getBlockEntity(pos) instanceof CircuitBE be) be.updateTicking();
     }
 
     @Override
@@ -140,6 +141,12 @@ public class CircuitBlock extends BaseEntityBlock {
     @Override
     protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if (stack.getItem() instanceof CircuitItem) return InteractionResult.PASS;
+        Vec3 eye = player.getEyePosition();
+        Vec3 reach = eye.add(player.getLookAngle().scale(6));
+        if (Interact.wantsItem(level, pos, eye, reach, stack)) {
+            if (level.isClientSide()) return InteractionResult.SUCCESS;
+            return Interact.useItem(level, player, pos, eye, reach, stack) ? InteractionResult.CONSUME : InteractionResult.TRY_WITH_EMPTY_HAND;
+        }
         if (stack.getItem() instanceof BlockItem bi && Interact.acceptsCover(bi.getBlock())) {
             // Already covered: let the slab act as a normal item instead of eating the click.
             if (level.getBlockEntity(pos) instanceof CircuitBE c && Interact.covered(c)) return InteractionResult.TRY_WITH_EMPTY_HAND;

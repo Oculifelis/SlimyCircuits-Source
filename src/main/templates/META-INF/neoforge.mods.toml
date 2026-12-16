@@ -7,7 +7,7 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 authors="Oculifelis"
-logoFile="slimycircuits_logo.png"
+iconFile="slimycircuits_logo.png"
 credits="Gate parts by se7kn8 (MIT). Living and analog parts inspired by the modules of Nonlinearcircuits."
 description='''
 Redstone paste, repeaters, logic gates and living analog parts that lie flat on floors, walls and ceilings. Recipes and part timings are data driven.

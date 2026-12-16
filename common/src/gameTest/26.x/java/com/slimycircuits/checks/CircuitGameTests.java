@@ -104,6 +104,44 @@ public final class CircuitGameTests {
         checks.put("nlc_ripple_skin", NlcChecks::rippleSkin);
         ticks.put("nlc_ripple_skin", 600);
         checks.put("nlc_segment_drip", NlcChecks::segmentDrip);
+        checks.put("nlc_fill_sensor", NlcChecks::fillSensor);
+        checks.put("nlc_calendar", NlcChecks::calendar);
+        batches.put("nlc_calendar", "time_of_day");
+        checks.put("nlc_block_detector", NlcChecks::blockDetector);
+        checks.put("nlc_proximity_sensor", NlcChecks::proximitySensor);
+        batches.put("nlc_proximity_sensor", "sensor_proximity_sensor");
+        checks.put("nlc_gel_pressure_pad", NlcChecks::gelPressurePad);
+        batches.put("nlc_gel_pressure_pad", "sensor_gel_pressure_pad");
+        checks.put("nlc_drop_sensor", NlcChecks::dropSensor);
+        batches.put("nlc_drop_sensor", "sensor_drop_sensor");
+        checks.put("nlc_glance_sensor", NlcChecks::glanceSensor);
+        batches.put("nlc_glance_sensor", "sensor_glance_sensor");
+        checks.put("nlc_sculk_paste", NlcChecks::sculkPaste);
+        batches.put("nlc_sculk_paste", "sensor_sculk_paste");
+        checks.put("nlc_decoder", NlcChecks::decoder);
+        checks.put("nlc_sequencer", NlcChecks::sequencer);
+        checks.put("nlc_state_cell", NlcChecks::stateCell);
+        checks.put("nlc_pulse_extender", NlcChecks::pulseExtender);
+        checks.put("nlc_jelly_jar", NlcChecks::jellyJar);
+        checks.put("nlc_combination_pad", NlcChecks::combinationPad);
+        ticks.put("nlc_combination_pad", 400);
+        checks.put("nlc_wax_seal", NlcChecks::waxSeal);
+        checks.put("nlc_wax_edges", NlcChecks::waxEdges);
+        checks.put("nlc_pager", NlcChecks::pager);
+        checks.put("nlc_crossover", NlcChecks::crossover);
+        checks.put("display_number", DisplayChecks::numberDisplay);
+        checks.put("display_tiny_lamp", DisplayChecks::tinyLamp);
+        checks.put("display_glow_paste", DisplayChecks::glowPaste);
+        checks.put("display_ghost_paste", DisplayChecks::ghostPaste);
+        checks.put("display_signal_meter", h -> DisplayChecks.signalMeter(h, SlimyCircuits.SIGNAL_METER.get().defaultBlockState()));
+        checks.put("display_graph_panel", DisplayChecks::graphPanel);
+        checks.put("display_graph_join", DisplayChecks::graphJoin);
+        checks.put("display_paste_probe", DisplayChecks::pasteProbe);
+        checks.put("display_goggles", h -> {
+            var st = new net.minecraft.world.item.ItemStack(SlimyCircuits.SIGNAL_GOGGLES.get());
+            var eq = st.get(net.minecraft.core.component.DataComponents.EQUIPPABLE);
+            DisplayChecks.goggles(h, h.makeMockPlayer(GameType.SURVIVAL), st, eq != null && eq.slot() == net.minecraft.world.entity.EquipmentSlot.HEAD);
+        });
         checks.put("nlc_galton_gel", NlcChecks26::galtonGel);
         ticks.put("nlc_galton_gel", 450);
         checks.put("auto_connect_one_paste", h -> QolChecks.autoConnectOnePaste(h, h.makeMockPlayer(GameType.SURVIVAL)));
@@ -140,6 +178,27 @@ public final class CircuitGameTests {
         ticks.put("safety_wireless_tick_zero", 100);
         checks.put("block_pickaxe_tags", h -> BlockChecks.pickaxeTags(h));
         ticks.put("block_pickaxe_tags", 100);
+        if (SlimyCircuits.CRAWLER != null) {
+            CrawlerChecks.reload = c -> {
+                var level = c.level();
+                var out = net.minecraft.world.level.storage.TagValueOutput.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
+                c.saveWithoutId(out);
+                var copy = com.slimycircuits.core.CrawlerBase.create.apply(level);
+                copy.load(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess(), out.buildResult()));
+                return copy;
+            };
+            checks.put("crawler_picks_up", CrawlerChecks::picksUp);
+            checks.put("crawler_follows_trail", CrawlerChecks::followsTrail);
+            checks.put("crawler_drops_at_end", CrawlerChecks::dropsAtEnd);
+            checks.put("crawler_saves_cargo", CrawlerChecks::savesCargo);
+            checks.put("crawler_climbs_step", CrawlerChecks::climbsStep);
+            checks.put("crawler_shared_trail", CrawlerChecks::sharedTrail);
+            checks.put("crawler_tames", CrawlerChecks::tames);
+            for (String n : List.of("crawler_picks_up", "crawler_follows_trail", "crawler_drops_at_end", "crawler_climbs_step", "crawler_shared_trail")) {
+                ticks.put(n, CrawlerChecks.TICKS);
+                batches.put(n, n);
+            }
+        }
         DeferredRegister<Consumer<GameTestHelper>> functions = DeferredRegister.create(Registries.TEST_FUNCTION, SlimyCircuits.MOD_ID);
         checks.forEach((name, check) -> functions.register(name, () -> check));
         functions.register(bus);
@@ -147,9 +206,18 @@ public final class CircuitGameTests {
             var qol = event.registerEnvironment(SlimyCircuits.id("qol"), new TestEnvironmentDefinition.AllOf(List.of()));
             var rain = event.registerEnvironment(SlimyCircuits.id("weather_rain"), new TestEnvironmentDefinition.AllOf(List.of()));
             var thunder = event.registerEnvironment(SlimyCircuits.id("weather_thunder"), new TestEnvironmentDefinition.AllOf(List.of()));
+            var time = event.registerEnvironment(SlimyCircuits.id("time_of_day"), new TestEnvironmentDefinition.AllOf(List.of()));
+            // every other batch name gets its own environment, so those checks run apart from the rest
+            var own = new java.util.HashMap<String, Object>();
+            own.put("qol", qol);
+            own.put("weather_rain", rain);
+            own.put("weather_thunder", thunder);
+            own.put("time_of_day", time);
             for (String name : checks.keySet()) {
                 String batch = batches.getOrDefault(name, "qol");
-                var env = batch.equals("weather_rain") ? rain : batch.equals("weather_thunder") ? thunder : qol;
+                @SuppressWarnings("unchecked")
+                var env = (net.minecraft.core.Holder<TestEnvironmentDefinition<?>>) own.computeIfAbsent(batch, b -> event.registerEnvironment(SlimyCircuits.id(b),
+                        new TestEnvironmentDefinition.AllOf(List.of())));
                 var id = SlimyCircuits.id(name);
                 event.registerTest(id, new FunctionGameTestInstance(ResourceKey.create(Registries.TEST_FUNCTION, id),
                         new TestData<>(env, SlimyCircuits.id("qol_room"), ticks.getOrDefault(name, 200), 0, true)));

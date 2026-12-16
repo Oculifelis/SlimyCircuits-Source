@@ -12,5 +12,12 @@ public final class ClientSetup {
     public static void renderers(EntityRenderersEvent.RegisterRenderers e) {
         e.registerEntityRenderer(SlimyCircuits.REFUND.get(), net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
         e.registerBlockEntityRenderer(SlimyCircuits.CIRCUIT_BE.get(), CircuitRenderer::new);
+        if (SlimyCircuits.CRAWLER != null) e.registerEntityRenderer(SlimyCircuits.CRAWLER.get(), CrawlerRenderer::new);
+        if (SlimyCircuits.SIGNAL_METER_BE != null) e.registerBlockEntityRenderer(SlimyCircuits.SIGNAL_METER_BE.get(), CircuitRenderer::new);
+    }
+
+    @SubscribeEvent
+    public static void itemProperties(net.neoforged.neoforge.client.event.RegisterConditionalItemModelPropertyEvent e) {
+        e.register(net.minecraft.resources.Identifier.fromNamespaceAndPath(SlimyCircuits.MOD_ID, "lit"), PagerLit.CODEC);
     }
 }

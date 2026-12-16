@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "slimycircuits:redstone_paste",
+    "slimycircuits:redstone_paste",
+    "slimycircuits:redstone_paste",
+    "slimycircuits:redstone_paste",
+    "minecraft:phantom_membrane"
+  ],
+  "result": {
+    "id": "slimycircuits:ghost_paste",
+    "count": 4
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:ghost_paste"
+    }
+  ]
+}

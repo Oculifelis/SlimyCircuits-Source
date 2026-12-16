@@ -1,9 +1,6 @@
 {
   "variants": {
-    "ticking=false": {
-      "model": "slimycircuits:block/surface_circuit"
-    },
-    "ticking=true": {
+    "": {
       "model": "slimycircuits:block/surface_circuit"
     }
   }
