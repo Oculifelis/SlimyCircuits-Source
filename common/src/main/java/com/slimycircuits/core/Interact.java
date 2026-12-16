@@ -38,6 +38,21 @@ public final class Interact {
     public static java.util.function.BooleanSupplier ACTIONBAR = () -> true;
     /** New paste also lays the arms that join it to paste next to it (the auto_connect setting). */
     public static java.util.function.BooleanSupplier AUTO_CONNECT = () -> true;
+    /** Items that show Ghost Paste when held or worn: any paste, the probe and the goggles. Set per version. */
+    public static java.util.function.Predicate<ItemStack> REVEAL_ITEM = st -> false;
+
+    /** True when this entity can see Ghost Paste: a player holding or wearing a {@link #REVEAL_ITEM}. */
+    public static boolean reveals(net.minecraft.world.entity.Entity e) {
+        return e instanceof Player p && (REVEAL_ITEM.test(p.getMainHandItem()) || REVEAL_ITEM.test(p.getOffhandItem())
+                || REVEAL_ITEM.test(p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD)));
+    }
+
+    /** The outline for a shape query: Ghost Paste is left out for an entity that cannot see it. */
+    public static VoxelShape shapeFor(CircuitBE be, net.minecraft.world.phys.shapes.CollisionContext ctx) {
+        boolean reveal = !(ctx instanceof net.minecraft.world.phys.shapes.EntityCollisionContext ec) || ec.getEntity() == null
+                || reveals(ec.getEntity());
+        return shape(be, reveal);
+    }
 
     private static final double THICK = 2.0 / 16.0;
     private static final double CENTRE = 2.5 / 16.0;
@@ -80,12 +95,25 @@ public final class Interact {
     }
 
     public static VoxelShape shape(CircuitBE be) {
+        return shape(be, true);
+    }
+
+    /** The outline; Ghost Paste only has one for a player who can see it ({@code reveal}). */
+    public static VoxelShape shape(CircuitBE be, boolean reveal) {
         if (covered(be)) return coverShape(be);
         VoxelShape out = Shapes.empty();
+        boolean hidden = false;
         for (int i = 0; i < 6; i++) {
-            if (be.face(i) != null) out = Shapes.or(out, Shapes.create(plate(i)));
+            Face f = be.face(i);
+            if (f == null) continue;
+            if (!reveal && f.isGhost()) {
+                hidden = true;
+                continue;
+            }
+            out = Shapes.or(out, Shapes.create(plate(i)));
         }
-        return out.isEmpty() ? Shapes.create(plate(0)) : out;
+        if (out.isEmpty()) return hidden ? Shapes.empty() : Shapes.create(plate(0));
+        return out;
     }
 
     private static boolean sturdy(Level level, BlockPos pos, Direction support) {
@@ -173,9 +201,14 @@ public final class Interact {
         if (be.count() == 0 && isCircuit(level, pos)) level.removeBlock(pos, false);
     }
 
-    /** Place or extend paste. Returns the paste used (0 when nothing changed). */
+    /** Place or extend plain paste. Returns the paste used (0 when nothing changed). */
     public static int placePaste(Level level, Player pl, BlockPos clicked, Direction face, Vec3 hit, int avail) {
-        Preview plan = preview(level, pl, clicked, face, hit, Face.PASTE, 0, avail);
+        return placePaste(level, pl, clicked, face, hit, avail, 0);
+    }
+
+    /** Place or extend paste of a variant ({@link Face#GLOW}, {@link Face#GHOST} or 0). Returns the paste used. */
+    public static int placePaste(Level level, Player pl, BlockPos clicked, Direction face, Vec3 hit, int avail, int variant) {
+        Preview plan = preview(level, pl, clicked, face, hit, Face.PASTE, variant, avail);
         if (plan == null || ensure(level, plan.pos) == null) return 0;
         int paid = 0;
         java.util.List<CircuitBE> changed = new java.util.ArrayList<>();
@@ -190,9 +223,9 @@ public final class Interact {
                     if (!entry.getKey().equals(plan.pos) || side != plan.mainSide) continue;
                     be.faces[side] = addition;
                     paid += addition.pasteAmount();
-                } else if (old.isPaste()) {
+                } else if (old.isPaste() && old.variant() == addition.variant() && !lockedOut(old, pl)) {
                     int arms = addition.arms & ~old.arms;
-                    if (old.paidCentre()) old.aux = 1;
+                    if (old.paidCentre()) old.aux |= 1;
                     old.arms |= arms;
                     paid += Integer.bitCount(arms);
                 }
@@ -271,7 +304,8 @@ public final class Interact {
 
     /**
      * The piece a right click with this item would add, or null when the click would do nothing. Follows placePaste and placeComponent.
-     * kind is Face.PASTE, REPEATER, COMPARATOR or PART; avail is the paste the player can spend.
+     * kind is Face.PASTE, REPEATER, COMPARATOR or PART; avail is the paste the player can spend. For paste, part is
+     * the paste variant: a face of another variant cannot be extended.
      */
     public static Preview preview(Level level, Player pl, BlockPos clicked, Direction face, Vec3 hit, int kind, int part, int avail) {
         Object[] t = target(level, clicked, face, hit);
@@ -289,10 +323,14 @@ public final class Interact {
             int arms = armFor(sup, local, pl.isShiftKeyDown());
             if (arms == -1) arms = allArms(sup);
             if (cur != null && !cur.isPaste()) return null;
+            if (cur != null && lockedOut(cur, pl)) return null;
+            int variant = part & Face.VARIANTS;
+            if (cur != null && cur.variant() != variant) return null;
             int added = cur == null ? arms : arms & ~cur.arms;
             if (cur != null && added == 0) return null;
             Face change = Face.paste();
             change.arms = added;
+            change.aux = variant;
             out.mainSide = s;
             out.faces[s] = change;
             out.pasteCost = cur == null ? Math.max(1, Integer.bitCount(added)) : Integer.bitCount(added);
@@ -300,10 +338,10 @@ public final class Interact {
             for (Direction edge : Dirs.plane(sup)) {
                 if (!joins || !change.hasArm(edge)) continue;
                 BlockPos across = pos.relative(edge);
-                join(level, out, across, sup, edge.getOpposite());
-                join(level, out, pos, edge, sup);
+                join(level, pl, out, across, sup, edge.getOpposite());
+                join(level, pl, out, pos, edge, sup);
                 if (level.hasChunkAt(across) && !level.getBlockState(across).isCollisionShapeFullBlock(level, across)) {
-                    join(level, out, pos.relative(sup).relative(edge), edge.getOpposite(), sup.getOpposite());
+                    join(level, pl, out, pos.relative(sup).relative(edge), edge.getOpposite(), sup.getOpposite());
                 }
             }
             if (out.pasteCost <= avail) return out;
@@ -328,14 +366,18 @@ public final class Interact {
         return out;
     }
 
-    private static void join(Level level, Preview plan, BlockPos pos, Direction support, Direction edge) {
+    private static void join(Level level, Player pl, Preview plan, BlockPos pos, Direction support, Direction edge) {
         CircuitBE be = Circuits.at(level, pos);
         if (be == null || be.cover != null) return;
         int s = support.ordinal();
         Face existing = be.face(s);
-        if (existing == null || !existing.isPaste() || existing.hasArm(edge)) return;
+        int variant = plan.faces[plan.mainSide].variant();
+        if (existing == null || !existing.isPaste() || existing.variant() != variant || existing.hasArm(edge) || lockedOut(existing, pl)) return;
         Face[] faces = plan.pieces.computeIfAbsent(pos, ignored -> new Face[6]);
-        if (faces[s] == null) faces[s] = Face.paste();
+        if (faces[s] == null) {
+            faces[s] = Face.paste();
+            faces[s].aux = variant;
+        }
         if (!faces[s].hasArm(edge)) {
             faces[s].arms |= 1 << edge.ordinal();
             plan.pasteCost++;
@@ -407,18 +449,111 @@ public final class Interact {
                 whole = false;
                 given = Face.paste();
                 given.arms = mask;
+                given.aux = f.variant();
                 f.arms &= ~mask;
                 if (f.arms == 0 && !centre) whole = true;
             }
         }
         if (whole) be.faces[s] = null;
         if (drop && DROP != null) give(level, pos, DROP.apply(given));
+        if (drop && whole) give(level, pos, waxBack(f));
         be.sync();
         cleanup(level, pos, be);
         Net.solveAround(level, pos);
         level.updateNeighborsAt(pos, Circuits.BLOCK);
         for (Direction d : Dirs.D) level.updateNeighborsAt(pos.relative(d), Circuits.BLOCK);
         return true;
+    }
+
+    /** A point on a face as 0-1 across (right of the front) and 0-1 down (from the front edge), matching how faces are drawn. */
+    public static double[] faceXY(int s, int facing, Vec3 local) {
+        Direction sup = Dirs.D[s], up = Dirs.D[facing];
+        double nx = -sup.getStepX(), ny = -sup.getStepY(), nz = -sup.getStepZ();
+        double ux = up.getStepX(), uy = up.getStepY(), uz = up.getStepZ();
+        double rx = uy * nz - uz * ny, ry = uz * nx - ux * nz, rz = ux * ny - uy * nx;
+        double dx = local.x - 0.5, dy = local.y - 0.5, dz = local.z - 0.5;
+        return new double[] {0.5 + dx * rx + dy * ry + dz * rz, 0.5 - (dx * ux + dy * uy + dz * uz)};
+    }
+
+    /** The spot on the plate, in block-local coordinates, for a face position from {@link #faceXY}. */
+    public static Vec3 faceSpot(int s, int facing, double x, double y) {
+        Direction sup = Dirs.D[s], up = Dirs.D[facing];
+        double nx = -sup.getStepX(), ny = -sup.getStepY(), nz = -sup.getStepZ();
+        double ux = up.getStepX(), uy = up.getStepY(), uz = up.getStepZ();
+        double rx = uy * nz - uz * ny, ry = uz * nx - ux * nz, rz = ux * ny - uy * nx;
+        double tx = x - 0.5, ty = y - 0.5, h = 0.5 - 1.0 / 16;
+        return new Vec3(0.5 - nx * h + rx * tx - ux * ty, 0.5 - ny * h + ry * tx - uy * ty, 0.5 - nz * h + rz * tx - uz * ty);
+    }
+
+    /**
+     * One Combination Pad press. The first presses after placing set the code (extra[0] packs button + 1 four bits a
+     * press, extra[1] the count, extra[5] = 1 once set). After that a press either extends a matching entry or clears it.
+     */
+    static void padPress(Level level, Player pl, CircuitBE be, Face f, int b, CircuitTimings t) {
+        long now = level.getGameTime();
+        expirePadEntry(f, now);
+        if (f.extra[5] == 0) {
+            int n = f.extra[1];
+            f.extra[0] |= (b + 1) << (4 * n);
+            f.extra[1] = ++n;
+            f.extra[4] = b + 1;
+            f.due = now + t.padTimeout;
+            if (n >= t.padCodeLength) {
+                f.extra[5] = 1;
+                f.extra[4] = 0;
+                if (pl != null && NOTIFY != null) NOTIFY.accept(pl, Component.translatable("slimycircuits.hud.code_saved"));
+            }
+        } else {
+            int at = f.extra[2], want = f.extra[0] >>> (4 * at) & 15;
+            if (b + 1 == want) {
+                f.extra[2] = ++at;
+                f.extra[4] = b + 1;
+                f.due = now + t.padTimeout;
+                if (at >= f.extra[1]) {
+                    f.setL(6, now + t.padOpenTicks);
+                    f.extra[2] = 0;
+                    f.extra[4] = 0;
+                }
+            } else {
+                f.extra[2] = 0;
+                f.extra[4] = 0;
+            }
+        }
+        be.sync();
+    }
+
+    static boolean expirePadEntry(Face f, long now) {
+        if (f.due <= 0 || now < f.due) return false;
+        if (f.extra[5] == 0) {
+            f.extra[0] = 0;
+            f.extra[1] = 0;
+        }
+        f.extra[2] = 0;
+        f.extra[4] = 0;
+        f.due = 0;
+        return true;
+    }
+
+    /** Item tags for the Wax Seal: what seals a face and what takes the seal off. */
+    static final Lazy<TagKey<net.minecraft.world.item.Item>> SEALS = new Lazy<>(() -> Ids.itemTag("slimycircuits:seals")),
+            UNSEALS = new Lazy<>(() -> Ids.itemTag("slimycircuits:unseals"));
+
+    /** Tiny lazy holder, so the tags are made after the registries exist. */
+    static final class Lazy<T> {
+        private final java.util.function.Supplier<T> make;
+        private T value;
+        Lazy(java.util.function.Supplier<T> make) { this.make = make; }
+        T get() { if (value == null) value = make.get(); return value; }
+    }
+
+    /** True when the face is sealed by someone else and this player may not change it. The seal does nothing with timing_parts off. */
+    public static boolean lockedOut(Face f, Player pl) {
+        if (f == null || f.owner == null || !Group.TIMING_PARTS.on()) return false;
+        return pl == null || !(f.owner.equals(pl.getUUID()) || Ids.isOp(pl));
+    }
+
+    private static void sealedNote(Player pl) {
+        if (pl != null && !pl.level().isClientSide() && NOTIFY != null) NOTIFY.accept(pl, Component.translatable("slimycircuits.hud.sealed"));
     }
 
     /** Right click with an empty hand: cycle the setting of the face under the cursor. Sneaking steps it back. */
@@ -430,9 +565,23 @@ public final class Interact {
         Face f = be.faces[s];
         boolean sneak = pl.isShiftKeyDown();
         Part part = f.kind == Face.PART ? f.partType() : null;
+        // Anyone may enter the code of a sealed Combination Pad; setting or clearing it needs the sealer.
+        if (lockedOut(f, pl) && !(part == Part.COMBINATION_PAD && !sneak && f.extra[5] != 0)) {
+            sealedNote(pl);
+            return true;
+        }
         CircuitTimings t = CircuitTimings.of(level);
         boolean changed = false;
-        if (f.kind == Face.REPEATER) {
+        if (sneak && part == Part.COMBINATION_PAD) {
+            // Sneak-use clears the code of a sealed pad, for its sealer; the next presses set a new one.
+            if (f.owner == null) return false;
+            java.util.Arrays.fill(f.extra, 0, 8, 0);
+            f.due = 0;
+            be.sync();
+            click(level, pos, true);
+            if (NOTIFY != null) NOTIFY.accept(pl, Component.translatable("slimycircuits.hud.code_cleared"));
+            return true;
+        } else if (f.kind == Face.REPEATER) {
             f.delay = sneak ? (f.delay + 2) % 4 + 1 : f.delay % 4 + 1;
             changed = true;
         } else if (f.kind == Face.COMPARATOR) {
@@ -458,6 +607,76 @@ public final class Interact {
             for (int i = 0; idx < 0 && i < t.splitDial.length; i++) if (t.splitDial[i] == t.splitPercent) idx = i;
             f.count = (idx + 1) % t.splitDial.length + 1;
             changed = true;
+        } else if (part == Part.FILL_SENSOR) {
+            // Plain use steps the on level, sneak-use the off level.
+            f.setting = Sensors.fillStep(Sensors.fillOn(f, t), Sensors.fillOff(f, t), sneak);
+            changed = true;
+        } else if (sneak && part == Part.BLOCK_DETECTOR) {
+            // Sneak-use copies the block in front, state included.
+            BlockState seen = level.getBlockState(pos.relative(Dirs.D[f.facing]));
+            f.text = seen.isAir() ? "" : Ids.text(seen);
+            f.start = level.getGameTime();
+            changed = true;
+        } else if (sneak && part == Part.DROP_SENSOR && pl.getMainHandItem().isEmpty()) {
+            // Sneak-use with an empty hand clears the sample, so any item counts.
+            f.text = "";
+            f.start = level.getGameTime();
+            changed = true;
+        } else if (sneak && part == Part.PULSE && Math.floorMod(f.setting, 3) == 2) {
+            // Sneak-use steps the stretch length, only in stretch mode.
+            f.count = (Math.floorMod(f.count, t.pulseStretchTicks.length) + 1) % t.pulseStretchTicks.length;
+            changed = true;
+        } else if (part == Part.SEQUENCER) {
+            // Plain use steps the step length; sneak-use switches loop and clocked.
+            boolean clocked = Living.sequencerClocked(f.setting);
+            if (clocked && !sneak) return true;
+            int len = t.sequencerSteps.length;
+            int idx = Living.sequencerIndex(f.setting, len);
+            if (sneak) clocked = !clocked;
+            else idx = (idx + 1) % len;
+            f.setting = Living.sequencerSetting(idx, clocked);
+            f.count = 0;
+            f.start = level.getGameTime();
+            changed = true;
+        } else if (part == Part.COMBINATION_PAD) {
+            Optional<Vec3> hit = plate(s).move(pos).clip(from, to);
+            if (hit.isEmpty()) return false;
+            double[] xy = faceXY(s, f.facing, hit.get().subtract(pos.getX(), pos.getY(), pos.getZ()));
+            int b = Living.padButton(xy[0], xy[1]);
+            if (b < 0) return false;
+            padPress(level, pl, be, f, b, t);
+            click(level, pos, true);
+            return true;
+        } else if (part == Part.GRAPH_PANEL) {
+            Direction up = Graph.up(Dirs.D[s], f), right = Graph.right(Dirs.D[s], up);
+            int[] cell = Graph.layout(level, pos, s, up, right, t.graphMaxPanels);
+            BlockPos anchor = pos.relative(right, -cell[0]).relative(up, -cell[1]);
+            var panels = new java.util.ArrayList<CircuitBE>();
+            for (int x = 0; x < cell[2]; x++) {
+                for (int y = 0; y < cell[3]; y++) {
+                    CircuitBE panel = Circuits.at(level, anchor.relative(right, x).relative(up, y));
+                    if (lockedOut(panel.face(s), pl)) {
+                        sealedNote(pl);
+                        return true;
+                    }
+                    panels.add(panel);
+                }
+            }
+            int n = t.settingCount(part);
+            int setting = Math.floorMod(panels.get(0).face(s).setting % n + (sneak ? -1 : 1), n);
+            for (CircuitBE panel : panels) {
+                panel.face(s).setting = setting;
+                if (panel != be) panel.sync();
+            }
+            changed = true;
+        } else if (part == Part.JELLY_JAR) {
+            int n = t.jarDrain.length;
+            f.setting = Math.floorMod(Math.floorMod(f.setting, n) + (sneak ? -1 : 1), n);
+            changed = true;
+        } else if (part == Part.STATE_CELL) {
+            int n = t.stateCellSeconds.length;
+            f.setting = Math.floorMod(Math.floorMod(f.setting, n) + (sneak ? -1 : 1), n);
+            changed = true;
         } else if (part != null && part.hasSetting()) {
             int choices = t.settingCount(part);
             f.setting = Math.floorMod(Math.floorMod(f.setting, choices) + (sneak ? -1 : 1), choices);
@@ -467,7 +686,7 @@ public final class Interact {
                 // One rule per patch: the whole connected patch follows the tile that was clicked.
                 for (BlockPos q : Logic.lichenPatch(level, pos, s, t.lichenLimit())) {
                     CircuitBE other = Circuits.at(level, q);
-                    if (other == null || other == be) continue;
+                    if (other == null || other == be || lockedOut(other.face(s), pl)) continue;
                     other.face(s).setting = f.setting;
                     other.sync();
                 }
@@ -484,12 +703,83 @@ public final class Interact {
         return changed;
     }
 
+    /** True when the held item does something to the face the player looks at. Runs on both sides. */
+    public static boolean wantsItem(Level level, BlockPos pos, Vec3 from, Vec3 to, ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        CircuitBE be = Circuits.at(level, pos);
+        if (be == null || be.cover != null) return false;
+        int s = pick(be, pos, from, to);
+        if (s < 0) return false;
+        Face f = be.faces[s];
+        Part part = f.kind == Face.PART ? f.partType() : null;
+        if (Group.TIMING_PARTS.on() && (f.isComponent() || f.isPaste())) {
+            if (f.owner == null && stack.is(SEALS.get())) return true;
+            if (f.owner != null && stack.is(UNSEALS.get())) return true;
+        }
+        return part == Part.BLOCK_DETECTOR && stack.getItem() instanceof BlockItem || part == Part.DROP_SENSOR;
+    }
+
+    /** Use the held item on the face the player looks at, on the server. Returns true when it did something. */
+    public static boolean useItem(Level level, Player pl, BlockPos pos, Vec3 from, Vec3 to, ItemStack stack) {
+        if (!wantsItem(level, pos, from, to, stack)) return false;
+        CircuitBE be = Circuits.at(level, pos);
+        int s = pick(be, pos, from, to);
+        Face f = be.faces[s];
+        if (Group.TIMING_PARTS.on() && f.owner == null && stack.is(SEALS.get())) {
+            f.owner = pl.getUUID();
+            if (!pl.getAbilities().instabuild) stack.shrink(1);
+            be.sync();
+            level.playSound(null, pos, SoundEvents.HONEYCOMB_WAX_ON, SoundSource.BLOCKS, 1.0F, 1.0F);
+            return true;
+        }
+        if (Group.TIMING_PARTS.on() && f.owner != null && stack.is(UNSEALS.get())) {
+            if (lockedOut(f, pl)) {
+                sealedNote(pl);
+                return true;
+            }
+            f.owner = null;
+            be.sync();
+            if (!pl.getAbilities().instabuild) {
+                SlimyCircuits.wearUnsealer(stack, pl);
+                give(level, pos, new ItemStack(net.minecraft.world.item.Items.HONEYCOMB));
+            }
+            level.playSound(null, pos, sound(SoundEvents.AXE_WAX_OFF), SoundSource.BLOCKS, 1.0F, 1.0F);
+            return true;
+        }
+        if (lockedOut(f, pl)) {
+            sealedNote(pl);
+            return true;
+        }
+        String sample = f.partType() == Part.DROP_SENSOR ? Ids.id(stack.getItem())
+                : stack.getItem() instanceof BlockItem bi ? Ids.text(bi.getBlock().defaultBlockState()) : null;
+        if (sample != null) {
+            f.text = sample;
+            f.start = level.getGameTime();
+            be.sync();
+            level.updateNeighborsAt(pos, Circuits.BLOCK);
+            click(level, pos, false);
+            Component readout = CircuitInfo.setting(f, s, CircuitTimings.of(level));
+            if (readout != null && NOTIFY != null && ACTIONBAR.getAsBoolean()) NOTIFY.accept(pl, CircuitInfo.name(f).copy().append(" · ").append(readout));
+            return true;
+        }
+        return false;
+    }
+
     /** A quiet click for a changed setting, a little lower when stepping back. */
     private static void click(Level level, BlockPos pos, boolean back) {
         level.playSound(null, pos, SoundEvents.COMPARATOR_CLICK, SoundSource.BLOCKS, CLICK_VOLUME, back ? 0.5F : 0.6F);
     }
 
     /** Volume of the setting click, well under the vanilla comparator's. */
+    /** Some versions keep a sound as a registry holder, others as the event itself; both read the same here. */
+    private static net.minecraft.sounds.SoundEvent sound(net.minecraft.sounds.SoundEvent e) {
+        return e;
+    }
+
+    private static net.minecraft.sounds.SoundEvent sound(net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> h) {
+        return h.value();
+    }
+
     public static final float CLICK_VOLUME = 0.25F;
 
     /** Drop every face whose support is gone. Returns true when the space emptied. */
@@ -502,6 +792,7 @@ public final class Interact {
     public static boolean checkSupport(Level level, BlockPos pos) {
         CircuitBE be = Circuits.at(level, pos);
         if (be == null) return false;
+        be.nudged = true;
         int dropped = 0;
         BlockPos dropPos = pos;
         for (int i = 0; i < 6; i++) {
@@ -510,7 +801,10 @@ public final class Interact {
             if (!sturdy(level, pos, Dirs.D[i])) {
                 be.faces[i] = null;
                 dropPos = pos.relative(Dirs.D[i]);
-                if (DROP != null) RefundPile.drop(level, dropPos, DROP.apply(f));
+                if (DROP != null) {
+                    RefundPile.drop(level, dropPos, DROP.apply(f));
+                    RefundPile.drop(level, dropPos, waxBack(f));
+                }
                 dropped |= 1 << i;
             }
         }
@@ -532,13 +826,21 @@ public final class Interact {
         return false;
     }
 
+    /** The honeycomb of a sealed face that goes away whole, as scraping the wax off would give; empty otherwise. */
+    static ItemStack waxBack(Face f) {
+        return f != null && f.owner != null ? new ItemStack(net.minecraft.world.item.Items.HONEYCOMB) : ItemStack.EMPTY;
+    }
+
     /** Give back everything when the block is replaced by something else. */
     public static void dropAll(Level level, BlockPos pos, CircuitBE be) {
         // A creative player broke or built over the space this tick: clear it without drops, as vanilla does.
         boolean give = be.noDropTick != level.getGameTime();
         for (int i = 0; i < 6; i++) {
             Face f = be.faces[i];
-            if (give && f != null && DROP != null) RefundPile.drop(level, pos, DROP.apply(f));
+            if (give && f != null && DROP != null) {
+                RefundPile.drop(level, pos, DROP.apply(f));
+                RefundPile.drop(level, pos, waxBack(f));
+            }
             be.faces[i] = null;
         }
         if (give && be.cover != null && COVER_ITEM != null) RefundPile.drop(level, pos, COVER_ITEM.apply(be.cover));

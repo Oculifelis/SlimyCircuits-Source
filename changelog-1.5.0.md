@@ -1,0 +1,16 @@
+- Added Fill Sensor, Calendar, Block Detector and Proximity Sensor
+- Added Gel Pressure Pad, Drop Sensor, Glance Sensor and Sculk Paste
+- Added Decoder, Sequencer, State Cell, Jelly Jar, Combination Pad and Crossover
+- Added a stretch mode to the Pulse Former with a choice of pulse lengths
+- Added the Pager, which flashes in the inventory while its wireless channel is on
+- Added Number Display, Tiny Lamp and Signal Graph Panel
+- Added Glow Paste, which gives off light while on, and Ghost Paste, which hides once laid
+- Added the Signal Meter, a full block that shows the strongest signal it receives
+- Added the Paste Probe, which reads the exact strength on any face and outlines its paste run
+- Added Signal Goggles, which show nearby signal strengths as small numbers
+- Added the Paste Crawler, a small tame slime made with Redstone Paste that carries items along paste trails
+- Added sealing parts with honeycomb so only their owner can change them, and unsealing with an axe
+- Added guide pages and tooltips for the new parts
+- Added config switches for sensor, timing and display parts and the paste variants
+- Added config switches for the Paste Probe, Signal Goggles and Paste Crawler
+- Fixed the mod icon in the mod list on 26.2 and 26.3

@@ -98,6 +98,16 @@
         "amount": 3
       }
     ],
+    "slimycircuits:block_detector": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:sensus",
+        "amount": 3
+      }
+    ],
     "slimycircuits:boing_gel": [
       {
         "aspect": "thaumaturge:machina",
@@ -122,7 +132,59 @@
         "amount": 3
       }
     ],
+    "slimycircuits:calendar": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:ordo",
+        "amount": 3
+      },
+      {
+        "aspect": "thaumaturge:cognitio",
+        "amount": 2
+      }
+    ],
+    "slimycircuits:combination_pad": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:ordo",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:cognitio",
+        "amount": 3
+      }
+    ],
     "slimycircuits:counter": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 8
+      },
+      {
+        "aspect": "thaumaturge:ordo",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:cognitio",
+        "amount": 3
+      }
+    ],
+    "slimycircuits:crossover": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 3
+      },
+      {
+        "aspect": "thaumaturge:motus",
+        "amount": 2
+      }
+    ],
+    "slimycircuits:decoder": [
       {
         "aspect": "thaumaturge:machina",
         "amount": 8
@@ -148,6 +210,20 @@
       {
         "aspect": "thaumaturge:motus",
         "amount": 3
+      }
+    ],
+    "slimycircuits:drop_sensor": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:sensus",
+        "amount": 3
+      },
+      {
+        "aspect": "thaumaturge:motus",
+        "amount": 2
       }
     ],
     "slimycircuits:echo_blob": [
@@ -194,6 +270,16 @@
         "amount": 5
       }
     ],
+    "slimycircuits:fill_sensor": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:sensus",
+        "amount": 3
+      }
+    ],
     "slimycircuits:firefly_gel": [
       {
         "aspect": "thaumaturge:machina",
@@ -232,6 +318,48 @@
         "amount": 3
       }
     ],
+    "slimycircuits:gel_pressure_pad": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:sensus",
+        "amount": 3
+      },
+      {
+        "aspect": "thaumaturge:victus",
+        "amount": 1
+      }
+    ],
+    "slimycircuits:ghost_paste": [
+      {
+        "aspect": "thaumaturge:potentia",
+        "amount": 2
+      },
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 1
+      },
+      {
+        "aspect": "thaumaturge:victus",
+        "amount": 1
+      },
+      {
+        "aspect": "thaumaturge:sensus",
+        "amount": 1
+      }
+    ],
+    "slimycircuits:glance_sensor": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:sensus",
+        "amount": 5
+      }
+    ],
     "slimycircuits:gloop_hunt": [
       {
         "aspect": "thaumaturge:machina",
@@ -246,6 +374,38 @@
         "amount": 3
       }
     ],
+    "slimycircuits:glow_paste": [
+      {
+        "aspect": "thaumaturge:potentia",
+        "amount": 2
+      },
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 1
+      },
+      {
+        "aspect": "thaumaturge:victus",
+        "amount": 1
+      },
+      {
+        "aspect": "thaumaturge:sensus",
+        "amount": 1
+      }
+    ],
+    "slimycircuits:graph_panel": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:sensus",
+        "amount": 3
+      },
+      {
+        "aspect": "thaumaturge:cognitio",
+        "amount": 2
+      }
+    ],
     "slimycircuits:hold_switch": [
       {
         "aspect": "thaumaturge:machina",
@@ -254,6 +414,20 @@
       {
         "aspect": "thaumaturge:ordo",
         "amount": 3
+      }
+    ],
+    "slimycircuits:jelly_jar": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 3
+      },
+      {
+        "aspect": "thaumaturge:victus",
+        "amount": 3
+      },
+      {
+        "aspect": "thaumaturge:aqua",
+        "amount": 2
       }
     ],
     "slimycircuits:lichen_tile": [
@@ -352,6 +526,20 @@
         "amount": 2
       }
     ],
+    "slimycircuits:number_display": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:sensus",
+        "amount": 3
+      },
+      {
+        "aspect": "thaumaturge:cognitio",
+        "amount": 2
+      }
+    ],
     "slimycircuits:or_gate": [
       {
         "aspect": "thaumaturge:machina",
@@ -364,6 +552,44 @@
       {
         "aspect": "thaumaturge:cognitio",
         "amount": 2
+      }
+    ],
+    "slimycircuits:pager": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 8
+      },
+      {
+        "aspect": "thaumaturge:aer",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:sensus",
+        "amount": 3
+      }
+    ],
+    "slimycircuits:paste_probe": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:sensus",
+        "amount": 3
+      },
+      {
+        "aspect": "thaumaturge:cognitio",
+        "amount": 3
+      }
+    ],
+    "slimycircuits:proximity_sensor": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:sensus",
+        "amount": 5
       }
     ],
     "slimycircuits:pulse_former": [
@@ -474,6 +700,20 @@
         "amount": 5
       }
     ],
+    "slimycircuits:sculk_paste": [
+      {
+        "aspect": "thaumaturge:potentia",
+        "amount": 2
+      },
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 1
+      },
+      {
+        "aspect": "thaumaturge:sensus",
+        "amount": 2
+      }
+    ],
     "slimycircuits:segment_drip": [
       {
         "aspect": "thaumaturge:machina",
@@ -486,6 +726,48 @@
       {
         "aspect": "thaumaturge:motus",
         "amount": 3
+      }
+    ],
+    "slimycircuits:sequencer": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 8
+      },
+      {
+        "aspect": "thaumaturge:ordo",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:motus",
+        "amount": 2
+      }
+    ],
+    "slimycircuits:signal_goggles": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:sensus",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:cognitio",
+        "amount": 3
+      }
+    ],
+    "slimycircuits:signal_meter": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:sensus",
+        "amount": 3
+      },
+      {
+        "aspect": "thaumaturge:potentia",
+        "amount": 2
       }
     ],
     "slimycircuits:slow_ooze": [
@@ -547,6 +829,20 @@
       }
     ],
     "slimycircuits:sr_flip_flop": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:ordo",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:cognitio",
+        "amount": 3
+      }
+    ],
+    "slimycircuits:state_cell": [
       {
         "aspect": "thaumaturge:machina",
         "amount": 5
@@ -644,6 +940,20 @@
         "amount": 2
       }
     ],
+    "slimycircuits:tiny_lamp": [
+      {
+        "aspect": "thaumaturge:machina",
+        "amount": 3
+      },
+      {
+        "aspect": "thaumaturge:sensus",
+        "amount": 2
+      },
+      {
+        "aspect": "thaumaturge:potentia",
+        "amount": 1
+      }
+    ],
     "slimycircuits:toggle_latch": [
       {
         "aspect": "thaumaturge:machina",
@@ -726,6 +1036,20 @@
       {
         "aspect": "thaumaturge:cognitio",
         "amount": 2
+      }
+    ],
+    "slimycircuits:paste_crawler_spawn_egg": [
+      {
+        "aspect": "thaumaturge:victus",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:motus",
+        "amount": 5
+      },
+      {
+        "aspect": "thaumaturge:permutatio",
+        "amount": 3
       }
     ]
   }

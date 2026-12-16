@@ -30,6 +30,8 @@ public final class NlcSaveChecks {
         ooze.part = Part.TRIPLE_OOZE.ordinal();
         ooze.outs = Face.withOut(0, Direction.EAST, 9);
         ooze.setD(0, 0.75);
+        ooze.text = "minecraft:wheat[age=7]";
+        ooze.owner = new java.util.UUID(12345L, -678L);
         CircuitBE be = Circuits.at(level, pos);
         be.faces[Direction.WEST.ordinal()] = ooze;
         var registries = level.registryAccess();
@@ -41,6 +43,9 @@ public final class NlcSaveChecks {
         copy.loadWithComponents(tag, registries);
         Face back = copy.face(Direction.WEST.ordinal());
         h.assertTrue(back != null && back.out(Direction.EAST) == 9 && back.getD(0) == 0.75, "side outputs and part state survive saving");
+        h.assertTrue(back.text.equals(ooze.text) && ooze.owner.equals(back.owner), "a face's sample and owner survive saving");
+        h.assertTrue(copy.face(Direction.DOWN.ordinal()).text.isEmpty() && copy.face(Direction.DOWN.ordinal()).owner == null,
+                "a face with no sample stays empty");
         // the same world as an older version wrote it: no side array at all
         tag.remove("face_extra");
         BlockPos old = pos.west(2);

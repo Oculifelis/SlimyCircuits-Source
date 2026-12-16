@@ -1,0 +1,47 @@
+{
+  "criteria": {
+    "has_items": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "slimycircuits:redstone_paste"
+            ]
+          },
+          {
+            "items": [
+              "minecraft:observer"
+            ]
+          }
+        ]
+      }
+    },
+    "has_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipes": [
+          "slimycircuits:block_detector"
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_items",
+      "has_recipe"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "slimycircuits:block_detector"
+    ]
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:block_detector"
+    }
+  ]
+}

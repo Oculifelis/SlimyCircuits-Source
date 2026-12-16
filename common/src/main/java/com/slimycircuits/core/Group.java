@@ -12,6 +12,13 @@ public enum Group {
     ANALOG_PARTS("analog_parts"),
     WAVE_PARTS("wave_parts"),
     FULL_BLOCKS("full_blocks"),
+    SENSOR_PARTS("sensor_parts"),
+    TIMING_PARTS("timing_parts"),
+    DISPLAY_PARTS("display_parts"),
+    PASTE_VARIANTS("paste_variants"),
+    PASTE_PROBE("paste_probe"),
+    SIGNAL_GOGGLES("signal_goggles"),
+    PASTE_CRAWLER("paste_crawler"),
     JADE("jade_compat"),
     WTHIT("wthit_compat");
 
@@ -44,6 +51,9 @@ public enum Group {
             case GAP_GEL, SWITCHABLE_GATE, ENCODER, ANALOG_MATH, SPLIT_GEL, ECHO_BLOB, LIGHT_SENSOR, RATE_GEL,
                  DRIP_OSCILLATOR, SNAP_GEL, SEGMENT_DRIP -> ANALOG_PARTS;
             case RIPPLE_SKIN, FIREFLY_GEL, LICHEN_TILE -> WAVE_PARTS;
+            case FILL_SENSOR, CALENDAR, BLOCK_DETECTOR, PROXIMITY_SENSOR, GEL_PRESSURE_PAD, DROP_SENSOR, GLANCE_SENSOR, SCULK_PASTE -> SENSOR_PARTS;
+            case DECODER, SEQUENCER, STATE_CELL, JELLY_JAR, COMBINATION_PAD, CROSSOVER -> TIMING_PARTS;
+            case NUMBER_DISPLAY, TINY_LAMP, GRAPH_PANEL -> DISPLAY_PARTS;
         };
     }
 

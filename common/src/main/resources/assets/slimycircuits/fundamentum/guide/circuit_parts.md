@@ -11,7 +11,7 @@ Right click a part with an empty hand to change its setting. Sneak right click s
 
 The Timer gives a 2 tick pulse at the end of each period. Right click sets the period to 1, 2, 5, 10, 20, 30 or 60 seconds. A powered back pauses it and resets the count.
 
-The Pulse Former gives a 2 tick pulse when the back turns on. Right click switches it to pulse when the back turns off. The Toggle Latch flips its output each time the back turns on, and a powered side forces it off.
+The Pulse Former gives a 2 tick pulse when the back turns on. Right click cycles through rising edge, falling edge and stretch. In stretch mode each rising edge starts the pulse timer again. Sneak right click sets the pulse length. The Toggle Latch flips its output each time the back turns on, and a powered side forces it off.
 
 The Counter counts up on each signal at the left and down on each signal at the right, from 0 to 15. It is on while the count is at least its target, which right click sets from 1 to 15. The studs on top show the count, and the tall one marks the target.
 

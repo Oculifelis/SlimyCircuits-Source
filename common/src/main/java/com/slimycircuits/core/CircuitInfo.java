@@ -57,7 +57,7 @@ public final class CircuitInfo {
     /** Item name of a face. */
     public static Component name(Face f) {
         String item = switch (f.kind) {
-            case Face.PASTE -> "redstone_paste";
+            case Face.PASTE -> f.isGlow() ? "glow_paste" : f.isGhost() ? "ghost_paste" : "redstone_paste";
             case Face.REPEATER -> "sticky_repeater";
             case Face.COMPARATOR -> "sticky_comparator";
             default -> f.partType().id;
@@ -72,8 +72,15 @@ public final class CircuitInfo {
         return b.toString();
     }
 
-    /** Settings and live values of one face, or null when it has none. */
+    /** Settings and live values of one face, or null when it has none; sealed faces say so. */
     public static Component setting(Face f, int side, CircuitTimings timings) {
+        Component base = settingOnly(f, side, timings);
+        if (f.owner == null || !Group.TIMING_PARTS.on()) return base;
+        Component wax = Component.translatable("slimycircuits.hud.sealed");
+        return base == null ? wax : base.copy().append(" · ").append(wax);
+    }
+
+    private static Component settingOnly(Face f, int side, CircuitTimings timings) {
         if (f.kind == Face.REPEATER) {
             var delay = Component.translatable("slimycircuits.hud.delay", Logic.REPEATER_STEP * f.delay);
             if (f.locked) delay.append(" · ").append(Component.translatable("slimycircuits.hud.locked"));
@@ -88,7 +95,13 @@ public final class CircuitInfo {
             case SLOW -> Component.translatable("slimycircuits.hud.delay", timings.value(Part.SLOW, f.setting));
             case TIMER -> Component.translatable("slimycircuits.hud.seconds", timings.value(Part.TIMER, f.setting));
             case COUNTER -> Component.translatable("slimycircuits.hud.counter", f.count, f.setting + 1);
-            case PULSE -> Component.translatable(f.setting == 0 ? "slimycircuits.hud.rising" : "slimycircuits.hud.falling");
+            case PULSE -> Math.floorMod(f.setting, 3) == 2 ? Component.translatable("slimycircuits.hud.stretch", Logic.stretchTicks(f, timings))
+                    : Component.translatable(f.setting == 0 ? "slimycircuits.hud.rising" : "slimycircuits.hud.falling");
+            case SEQUENCER -> Component.translatable(Living.sequencerClocked(f.setting) ? "slimycircuits.hud.sequencer_clocked" : "slimycircuits.hud.sequencer_loop",
+                    timings.sequencerSteps[Living.sequencerIndex(f.setting, timings.sequencerSteps.length)]);
+            case STATE_CELL -> Component.translatable("slimycircuits.hud.count_seconds", timings.stateCellSeconds[Math.floorMod(f.setting, timings.stateCellSeconds.length)]);
+            case JELLY_JAR -> Component.translatable("slimycircuits.hud.drain", timings.jarDrain[Math.floorMod(f.setting, timings.jarDrain.length)]);
+            case COMBINATION_PAD -> Component.translatable(f.extra[5] != 0 ? "slimycircuits.hud.code_set" : "slimycircuits.hud.code_waiting");
             case TX, RX -> Component.translatable("slimycircuits.hud.frequency", f.setting & 15);
             case ROTARY -> Component.translatable("slimycircuits.hud.output",
                     Component.translatable("slimycircuits.side." + Logic.emitDir(f, Dirs.D[side]).getSerializedName()));
@@ -114,13 +127,28 @@ public final class CircuitInfo {
             case BOING_GEL -> Component.translatable("slimycircuits.hud.ring", timings.value(Part.BOING_GEL, f.setting));
             case SWITCHABLE_GATE -> Component.translatable("slimycircuits.hud.gate_op",
                     Component.translatable("slimycircuits.gate_op." + Living.GATE_OPS[Math.floorMod(f.count, Living.GATE_OPS.length)]));
-            case ENCODER, ANALOG_MATH, ECHO_BLOB, SPLIT_GEL, LIGHT_SENSOR -> {
+            case FILL_SENSOR -> Component.translatable("slimycircuits.hud.fill", Sensors.fillOn(f, timings), Sensors.fillOff(f, timings));
+            case ENCODER, ANALOG_MATH, ECHO_BLOB, SPLIT_GEL, LIGHT_SENSOR, CALENDAR, BLOCK_DETECTOR,
+                    PROXIMITY_SENSOR, GEL_PRESSURE_PAD, DROP_SENSOR, GLANCE_SENSOR, SCULK_PASTE, DECODER -> {
                 var mode = Component.translatable("slimycircuits.hud.mode",
                         Component.translatable("slimycircuits.mode." + f.partType().id + "." + Math.floorMod(f.setting, f.partType().modes().length)));
                 if (f.partType() == Part.ANALOG_MATH) mode.append(" · ").append(Component.translatable("slimycircuits.analog_op." + Living.ANALOG_OPS[Logic.analogOp(f, timings)]));
+                if (f.partType() == Part.BLOCK_DETECTOR) {
+                    var sample = WorldSensors.sample(f);
+                    mode.append(" · ").append(sample == null ? Component.translatable("slimycircuits.hud.no_sample")
+                            : Component.translatable("slimycircuits.hud.sample", sample.getBlock().getName()));
+                }
+                if (f.partType() == Part.DROP_SENSOR) {
+                    var item = f.text.isEmpty() ? null : Ids.item(f.text);
+                    mode.append(" · ").append(item == null ? Component.translatable("slimycircuits.hud.any_item")
+                            : Component.translatable("slimycircuits.hud.sample", Component.translatable(item.getDescriptionId())));
+                }
                 if (f.partType() == Part.SPLIT_GEL) mode.append(" · ").append(Component.translatable("slimycircuits.hud.percent", Logic.splitPercent(f, timings)));
                 yield mode;
             }
+            case NUMBER_DISPLAY -> Component.translatable("slimycircuits.hud.display_" + Mesh.DISPLAY_MODES[Math.floorMod(f.setting, 3)], f.count);
+            case TINY_LAMP -> Component.translatable(f.setting == 1 ? "slimycircuits.hud.lamp_shade" : "slimycircuits.hud.lamp_plain", f.count);
+            case GRAPH_PANEL -> Component.translatable("slimycircuits.hud.graph", timings.graphSteps[Math.floorMod(f.setting, timings.graphSteps.length)], f.count);
             case RATE_GEL -> Component.translatable("slimycircuits.hud.window", timings.value(Part.RATE_GEL, f.setting));
             case FIREFLY_GEL -> Component.translatable("slimycircuits.hud.firefly", timings.fireflyPeriods[Math.floorMod(f.setting, 4)],
                     timings.fireflyCoupling[Math.floorMod(f.setting, 4)])

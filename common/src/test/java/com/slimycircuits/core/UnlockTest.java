@@ -24,7 +24,7 @@ class UnlockTest {
     private static Set<String> ownItems() {
         Set<String> s = new HashSet<>();
         for (Part p : Part.values()) s.add("slimycircuits:" + p.id);
-        for (String x : new String[] {"redstone_paste", "sticky_repeater", "sticky_comparator", "hold_switch", "mix_block", "galton_gel"}) {
+        for (String x : new String[] {"redstone_paste", "sticky_repeater", "sticky_comparator", "hold_switch", "mix_block", "galton_gel", "pager", "glow_paste", "ghost_paste", "signal_meter", "paste_probe", "signal_goggles"}) {
             s.add("slimycircuits:" + x);
         }
         return s;

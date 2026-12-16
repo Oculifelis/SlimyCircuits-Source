@@ -20,6 +20,8 @@ public final class Mesh {
         public float nx, ny, nz;
         /** Lit parts of the face: lit paste, lit torches and lamps, number readouts. Drawn full-bright when glow is on. */
         public boolean glow;
+        /** Revealed Ghost Paste: drawn see-through in the hologram colour, never full-bright. */
+        public boolean ghost;
         /** The renderer's resolved sprite for {@link #sprite}, filled on first draw. Cleared with the cache on reload. */
         public Object tex;
     }
@@ -37,7 +39,7 @@ public final class Mesh {
     private static final float ARM_STEP = 0.00025f;
 
     /** A rectangle of the sprite (texture coords 0..1) drawn at the same place on a face whose "up" is {@code up}. */
-    private static void add(List<Quad> out, Direction s, Direction up, float h, String sprite, float x0, float y0, float x1, float y1, float[] tint) {
+    static void add(List<Quad> out, Direction s, Direction up, float h, String sprite, float x0, float y0, float x1, float y1, float[] tint) {
         addUv(out, s, up, h, sprite, x0, y0, x1, y1, x0, y0, x1, y1, tint);
     }
 
@@ -141,6 +143,17 @@ public final class Mesh {
         box(out, s, up, PLATE, PLATE + TORCH_H, cx - w, cy - w, cx + w, cy + w, sp, new float[] {0.4375f, 0.4375f, 0.5625f, 0.5625f},
                 sp, new float[] {0.4375f, 0.3f, 0.5625f, 0.8f});
         if (on) glowFrom(out, from);
+    }
+
+    /** The nine Combination Pad buttons; the last one pressed in a running entry sits lower and red. */
+    private static void padButtons(List<Quad> out, Direction s, Direction d, int pressed) {
+        float w = 1f / 16f;
+        for (int i = 0; i < 9; i++) {
+            float cx = Living.PAD_X[i % 3] / 16f, cy = Living.PAD_Y[i / 3] / 16f;
+            String sp = NS + (i == pressed ? "combination_button_pressed" : "combination_button");
+            box(out, s, d, PLATE, PLATE + (i == pressed ? 0.5f : 1f) / 16f, cx - w, cy - w, cx + w, cy + w, sp, new float[] {0.375f, 0.375f, 0.625f, 0.625f},
+                    sp, new float[] {0.375f, 0.4375f, 0.625f, 0.5625f});
+        }
     }
 
     private static void glowFrom(List<Quad> out, int from) {
@@ -252,6 +265,25 @@ public final class Mesh {
         return out;
     }
 
+    /**
+     * Client: true while the player holds paste or the Paste Probe, or wears Signal Goggles. Ghost Paste is drawn only
+     * then. Set through {@link #setReveal}, which redraws circuits once per flip.
+     */
+    private static volatile boolean reveal;
+
+    public static boolean reveal() {
+        return reveal;
+    }
+
+    public static void setReveal(boolean on) {
+        if (reveal == on) return;
+        reveal = on;
+        generation++;
+    }
+
+    /** Number Display overlays: decimal, hex, bar. */
+    public static final String[] DISPLAY_MODES = {"dec", "hex", "bar"};
+
     public static List<Quad> build(Face[] faces) {
         List<Quad> out = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
@@ -261,16 +293,37 @@ public final class Mesh {
             Direction fwd = Dirs.plane(s)[0];
             switch (f.kind) {
                 case Face.PASTE -> {
+                    if (f.isGhost() && !reveal) continue;
                     float[] t = pasteTint(f.power);
                     int from = out.size();
+                    boolean glowPaste = f.isGlow();
+                    String flecks = NS + (f.power > 0 ? "glow_paste_flecks_" : "glow_paste_flecks_off_");
                     add(out, s, fwd, TRAIL, NS + "paste_dot", 0, 0, 1, 1, t);
+                    if (glowPaste) {
+                        add(out, s, fwd, TRAIL + ARM_STEP * 0.5f, flecks + "dot", 0, 0, 1, 1, null);
+                        out.get(out.size() - 1).glow = f.power > 0;
+                    }
                     // Each arm sits a hair above the last so crossing arms never fight for the same depth.
                     int k = 0;
                     for (Direction d : Dirs.plane(s)) {
                         k++;
-                        if (f.hasArm(d)) add(out, s, d, TRAIL + ARM_STEP * k, NS + "paste_arm", 0, 0, 1, 1, t);
+                        if (!f.hasArm(d)) continue;
+                        add(out, s, d, TRAIL + ARM_STEP * k, NS + "paste_arm", 0, 0, 1, 1, t);
+                        if (glowPaste) {
+                            add(out, s, d, TRAIL + ARM_STEP * (k + 0.5f), flecks + "arm", 0, 0, 1, 1, null);
+                            out.get(out.size() - 1).glow = f.power > 0;
+                        }
                     }
-                    if (f.power > 0) glowFrom(out, from);
+                    if (f.power > 0 && !f.isGhost()) glowFrom(out, from);
+                    if (f.isGhost()) {
+                        for (int qi = from; qi < out.size(); qi++) {
+                            Quad q = out.get(qi);
+                            q.r = GHOST[0];
+                            q.g = GHOST[1];
+                            q.b = GHOST[2];
+                            q.ghost = true;
+                        }
+                    }
                     if (strengthDots || strengthDotsOption) strengthDots(out, s, fwd, f.power);
                 }
                 case Face.REPEATER -> {
@@ -297,8 +350,44 @@ public final class Mesh {
                     Direction d = Dirs.D[f.facing];
                     boolean on = f.power > 0;
                     Part p = f.partType();
+                    if (p == Part.GRAPH_PANEL) {
+                        // The frame and the trace depend on neighbours and time, so CircuitBE adds them (see Graph).
+                        slab(out, s, Graph.up(s, f), Graph.screenSprite());
+                        break;
+                    }
                     slab(out, s, d, STONE);
-                    add(out, s, d, PLATE + 0.002f, NS + "gate_" + p.art(f.setting) + (on ? "_on" : "_off"), 0, 0, 1, 1, null);
+                    if (p == Part.NUMBER_DISPLAY) {
+                        // The shown value is kept in count; the part itself gives no output.
+                        int v = Math.max(0, Math.min(15, f.count));
+                        add(out, s, d, PLATE + 0.002f, NS + "number_display_" + DISPLAY_MODES[Math.floorMod(f.setting, 3)] + "_" + v, 0, 0, 1, 1, null);
+                        out.get(out.size() - 1).glow = true;
+                        break;
+                    }
+                    if (p == Part.TINY_LAMP) {
+                        int lv = Math.max(0, Math.min(15, f.count));
+                        boolean lit = lv > 0;
+                        add(out, s, d, PLATE + 0.002f, NS + (lit ? "gate_tiny_lamp_on" : "gate_tiny_lamp_off"), 0, 0, 1, 1, null);
+                        String sp = NS + (lit ? "tiny_lamp_on" : "tiny_lamp_off");
+                        int from = out.size();
+                        box(out, s, d, PLATE, PLATE + 2f / 16f, 6f / 16f, 6f / 16f, 10f / 16f, 10f / 16f, sp, new float[] {6f / 16f, 6f / 16f, 10f / 16f, 10f / 16f},
+                                sp, new float[] {6f / 16f, 4f / 16f, 10f / 16f, 6f / 16f});
+                        if (lit) {
+                            glowFrom(out, from);
+                            // Shade by strength: four drawn brightness steps; the block light never changes with it.
+                            if (f.setting == 1) {
+                                float k = 0.4f + 0.15f * Math.min(4, (lv + 3) / 4);
+                                for (int qi = from; qi < out.size(); qi++) {
+                                    Quad q = out.get(qi);
+                                    q.r *= k;
+                                    q.g *= k;
+                                    q.b *= k;
+                                }
+                            }
+                        }
+                        break;
+                    }
+                    String art = p == Part.JELLY_JAR ? "gate_jelly_jar_" + Living.jarStage(f.power) : "gate_" + p.art(f.setting) + (on ? "_on" : "_off");
+                    add(out, s, d, PLATE + 0.002f, NS + art, 0, 0, 1, 1, null);
                     out.get(out.size() - 1).glow = on;
                     for (int bi = 0; bi < 3; bi++) {
                         float cx = 0.2f + bi * 0.3f;
@@ -308,9 +397,25 @@ public final class Mesh {
                                 sp, new float[] {0.4375f, 0.4f, 0.5625f, 0.6f});
                         if (on) glowFrom(out, from);
                     }
+                    if (p == Part.COMBINATION_PAD) padButtons(out, s, d, f.extra[4] - 1);
+                    if (p == Part.CROSSOVER) {
+                        // The left to right line rides over the base face on a small stone arch.
+                        boolean lit = f.out(Dirs.side(s, d, -1)) > 0;
+                        String sp = NS + (lit ? "crossover_arch_on" : "crossover_arch_off");
+                        int from = out.size();
+                        box(out, s, d, PLATE, PLATE + 2f / 16f, 0, 6f / 16f, 1, 10f / 16f, sp, new float[] {0, 6f / 16f, 1, 10f / 16f},
+                                sp, new float[] {0, 12f / 16f, 1, 14f / 16f});
+                        if (lit) glowFrom(out, from);
+                    }
                     if (p == Part.COUNTER) pips(out, s, d, f.count, f.setting + 1);
                     if (p.analog()) digits(out, s, d, f.power);
                 }
+            }
+            // A sealed face carries a small wax blob in its top left corner.
+            if (f.owner != null) {
+                Direction sealUp = f.isPaste() ? fwd : Dirs.D[f.facing];
+                if (f.kind == Face.PART && f.partType() == Part.GRAPH_PANEL) sealUp = Graph.up(s, f);
+                add(out, s, sealUp, (f.isPaste() ? TRAIL : PLATE) + 0.006f, NS + "wax_seal", 0, 0, 1, 1, null);
             }
         }
         return out;

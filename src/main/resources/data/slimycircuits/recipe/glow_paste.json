@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "slimycircuits:redstone_paste",
+    "slimycircuits:redstone_paste",
+    "slimycircuits:redstone_paste",
+    "slimycircuits:redstone_paste",
+    "minecraft:glow_ink_sac"
+  ],
+  "result": {
+    "id": "slimycircuits:glow_paste",
+    "count": 4
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:glow_paste"
+    }
+  ]
+}

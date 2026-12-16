@@ -4,6 +4,20 @@ package com.slimycircuits.core;
 public final class Living {
     private Living() {}
 
+    // Keep the original five loop settings (0..4) and five clocked settings (5..9).
+    // Further groups of five speeds follow the same saved layout and texture order.
+    public static boolean sequencerClocked(int setting) {
+        return setting % 10 >= 5;
+    }
+
+    public static int sequencerIndex(int setting, int lengths) {
+        return (setting / 10 * 5 + setting % 5) % lengths;
+    }
+
+    public static int sequencerSetting(int index, boolean clocked) {
+        return index / 5 * 10 + index % 5 + (clocked ? 5 : 0);
+    }
+
     // ---- Slow Ooze: Sprott's jerk system x' = y, y' = z, z' = -a z - y + |x| - 1 ----
 
     /** Damping in the dark (calm, near-periodic) and in full light (wild). */
@@ -240,6 +254,36 @@ public final class Living {
     /** Three on/off inputs as a 0-7 level: left counts 1, back 2, right 4. */
     public static int encode(int left, int back, int right) {
         return (left > 0 ? 1 : 0) | (back > 0 ? 2 : 0) | (right > 0 ? 4 : 0);
+    }
+
+    /**
+     * Decoder outputs for a back level: bit 1 left, bit 2 front, bit 4 right. Bits mode is the exact reverse of
+     * {@link #encode}; bands mode lights left for 1-5, front for 6-10 and right for 11-15.
+     */
+    public static int decode(int level, int mode) {
+        if (mode == 1) return level <= 0 ? 0 : level <= 5 ? 1 : level <= 10 ? 2 : 4;
+        return level & 7;
+    }
+
+    /** Sequencer side for a loop step: 0 front, 1 right, 2 back, 3 left (clockwise). */
+    public static int loopSide(long now, long start, int step) {
+        return (int) Math.floorMod(Math.floorDiv(now - start, (long) Math.max(1, step)), 4L);
+    }
+
+    /** Jelly Jar picture for a fill level: 0 empty, 1 low, 2 half, 3 full. */
+    public static int jarStage(int level) {
+        return level <= 0 ? 0 : level <= 5 ? 1 : level <= 10 ? 2 : 3;
+    }
+
+    /** Combination Pad socket centres across and down the face, in sixteenths. */
+    public static final int[] PAD_X = {4, 8, 12}, PAD_Y = {5, 9, 13};
+
+    /** Combination Pad button under a spot on the face (0-1 across, 0-1 down from the front), or -1 for none. */
+    public static int padButton(double x, double y) {
+        if (x < 1.5 / 16 || x > 14.5 / 16 || y < 3.0 / 16 || y > 15.0 / 16) return -1;
+        int col = x < 6.0 / 16 ? 0 : x < 10.0 / 16 ? 1 : 2;
+        int row = y < 7.0 / 16 ? 0 : y < 11.0 / 16 ? 1 : 2;
+        return row * 3 + col;
     }
 
     /** One glide step: move a level one step toward the target. */

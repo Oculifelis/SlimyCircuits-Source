@@ -4,6 +4,7 @@ import com.slimycircuits.mod.CircuitBlock;
 import com.slimycircuits.mod.GaltonBlock;
 import com.slimycircuits.mod.HoldSwitchBlock;
 import com.slimycircuits.mod.MixBlock;
+import com.slimycircuits.mod.MeterBlock;
 import mcp.mobius.waila.api.IBlockAccessor;
 import mcp.mobius.waila.api.IBlockComponentProvider;
 import mcp.mobius.waila.api.IClientRegistrar;
@@ -17,6 +18,7 @@ public final class CircuitWthit implements IWailaClientPlugin, IBlockComponentPr
         // switched off in the settings file: no readout at all
         if (!com.slimycircuits.core.Group.WTHIT.on()) return;
         registration.body(this, CircuitBlock.class);
+        if (com.slimycircuits.core.Group.DISPLAY_PARTS.on()) registration.body(this, MeterBlock.class);
         if (com.slimycircuits.core.Group.FULL_BLOCKS.on()) {
             registration.body(this, HoldSwitchBlock.class);
             registration.body(this, MixBlock.class);

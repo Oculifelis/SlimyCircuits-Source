@@ -16,7 +16,15 @@ public enum Part {
     // Wild parts.
     RIPPLE_SKIN("ripple_skin"), BOUNCE_BLOB("bounce_blob"), FIREFLY_GEL("firefly_gel"), GLOOP_HUNT("gloop_hunt"),
     BENJO_BLOB("benjo_blob"), RATE_GEL("rate_gel"), DRIP_OSCILLATOR("drip_oscillator"), SNAP_GEL("snap_gel"),
-    SEGMENT_DRIP("segment_drip");
+    SEGMENT_DRIP("segment_drip"),
+    // Sensors and timing parts.
+    FILL_SENSOR("fill_sensor"), CALENDAR("calendar"), BLOCK_DETECTOR("block_detector"),
+    PROXIMITY_SENSOR("proximity_sensor"), GEL_PRESSURE_PAD("gel_pressure_pad"), DROP_SENSOR("drop_sensor"), GLANCE_SENSOR("glance_sensor"),
+    SCULK_PASTE("sculk_paste"),
+    DECODER("decoder"), SEQUENCER("sequencer"), STATE_CELL("state_cell"), JELLY_JAR("jelly_jar"), COMBINATION_PAD("combination_pad"),
+    CROSSOVER("crossover"),
+    // Display parts.
+    NUMBER_DISPLAY("number_display"), TINY_LAMP("tiny_lamp"), GRAPH_PANEL("graph_panel");
 
     /** Item id path. */
     public final String id;
@@ -37,7 +45,8 @@ public enum Part {
     public boolean multiOut() {
         return this == SLOW_OOZE || this == TRIPLE_OOZE || this == GAP_GEL || this == LICHEN_TILE || this == BEAT_FOLLOWER
                 || this == SPLIT_GEL || this == RIPPLE_SKIN || this == BOUNCE_BLOB || this == FIREFLY_GEL || this == GLOOP_HUNT
-                || this == BENJO_BLOB || this == DRIP_OSCILLATOR || this == SEGMENT_DRIP;
+                || this == BENJO_BLOB || this == DRIP_OSCILLATOR || this == SEGMENT_DRIP
+                || this == DECODER || this == SEQUENCER || this == STATE_CELL || this == CROSSOVER;
     }
 
     /** Parts whose output is a 0-15 level rather than on or off; they show it as a digit. */
@@ -46,7 +55,9 @@ public enum Part {
                 || this == BEAT_MIXER || this == BOING_GEL
                 || this == ENCODER || this == ANALOG_MATH || this == ECHO_BLOB || this == SPLIT_GEL || this == LIGHT_SENSOR
                 || this == RIPPLE_SKIN || this == BOUNCE_BLOB || this == GLOOP_HUNT || this == BENJO_BLOB || this == RATE_GEL
-                || this == SNAP_GEL || this == SEGMENT_DRIP;
+                || this == SNAP_GEL || this == SEGMENT_DRIP || this == CALENDAR || this == JELLY_JAR
+                || this == PROXIMITY_SENSOR || this == GEL_PRESSURE_PAD || this == DROP_SENSOR || this == GLANCE_SENSOR
+                || this == SCULK_PASTE;
     }
 
     public static final Part[] ALL = values();
@@ -56,9 +67,11 @@ public enum Part {
      * then living and chaos parts. Lists every part once.
      */
     public static final Part[] CREATIVE_ORDER = {
-            RAIN, THUNDER, LIGHT_SENSOR,
+            RAIN, THUNDER, LIGHT_SENSOR, FILL_SENSOR, CALENDAR, BLOCK_DETECTOR,
+            PROXIMITY_SENSOR, GEL_PRESSURE_PAD, DROP_SENSOR, GLANCE_SENSOR, SCULK_PASTE,
             AND, OR, XOR, NAND, NOR, XNOR, NOT, SR, TOGGLE, COUNTER, MUX, SWITCHABLE_GATE, ENCODER, ROTARY,
-            CLOCK, ACLOCK, FAST, SLOW, TIMER, PULSE, SYNC, TX, RX,
+            CLOCK, ACLOCK, FAST, SLOW, TIMER, PULSE, SYNC, TX, RX, DECODER, SEQUENCER, STATE_CELL, JELLY_JAR, COMBINATION_PAD, CROSSOVER,
+            NUMBER_DISPLAY, TINY_LAMP, GRAPH_PANEL,
             ANALOG_MATH, SPLIT_GEL, ECHO_BLOB, FADE_GEL, GAP_GEL, RATE_GEL, BEAT_MIXER, BEAT_FOLLOWER,
             SLOW_OOZE, TRIPLE_OOZE, SPARK_BLOB, AXON_STRIP, BIT_STRIP, LICHEN_TILE, MEMORY_VEIN, BOING_GEL, RIPPLE_SKIN,
             BOUNCE_BLOB, FIREFLY_GEL, GLOOP_HUNT, BENJO_BLOB, DRIP_OSCILLATOR, SNAP_GEL, SEGMENT_DRIP, RANDOM};
@@ -68,14 +81,16 @@ public enum Part {
         return this == CLOCK || this == ACLOCK || this == SLOW || this == ROTARY || this == TX || this == RX
                 || this == TIMER || this == PULSE || this == COUNTER
                 || this == SLOW_OOZE || this == TRIPLE_OOZE || this == FADE_GEL || this == BIT_STRIP || this == LICHEN_TILE
-                || this == BOING_GEL || this == FIREFLY_GEL || this == BENJO_BLOB || this == RATE_GEL || modes().length > 1;
+                || this == BOING_GEL || this == FIREFLY_GEL || this == BENJO_BLOB || this == RATE_GEL || this == FILL_SENSOR || this == STATE_CELL || this == JELLY_JAR
+                || this == NUMBER_DISPLAY || this == TINY_LAMP || this == GRAPH_PANEL || modes().length > 1;
     }
 
     /** Number of values the setting cycles through. */
     /** True when a data pack sets how many settings this part has (see {@link CircuitTimings#settingCount}). */
     public boolean packSettings() {
         return switch (this) {
-            case CLOCK, ACLOCK, SLOW, TIMER, FADE_GEL, BOING_GEL, RATE_GEL, SLOW_OOZE, TRIPLE_OOZE -> true;
+            case CLOCK, ACLOCK, SLOW, TIMER, FADE_GEL, BOING_GEL, RATE_GEL, SLOW_OOZE, TRIPLE_OOZE,
+                    STATE_CELL, JELLY_JAR, GRAPH_PANEL, SEQUENCER -> true;
             default -> false;
         };
     }
@@ -85,7 +100,19 @@ public enum Part {
             case CLOCK, ACLOCK, SLOW -> 4;
             case ROTARY -> 3;
             case TIMER -> 7;
-            case PULSE -> 2;
+            // rising, falling, stretch
+            case PULSE -> 3;
+            case DECODER -> modes().length;
+            // five step lengths in loop mode, then the same five clocked
+            case SEQUENCER -> 10;
+            case STATE_CELL -> 8;
+            case JELLY_JAR -> 3;
+            // decimal, hex, bar
+            case NUMBER_DISPLAY -> 3;
+            // plain, shade by strength
+            case TINY_LAMP -> 2;
+            // sample steps from the pack list
+            case GRAPH_PANEL -> 5;
             case COUNTER -> 15;
             case TX, RX -> 16;
             case SLOW_OOZE, TRIPLE_OOZE -> 5;
@@ -96,6 +123,9 @@ public enum Part {
             case FIREFLY_GEL, BENJO_BLOB -> 4;
             case RATE_GEL -> 3;
             case BOUNCE_BLOB, SNAP_GEL, SEGMENT_DRIP -> modes().length;
+            // On level in the high four bits, off level in the low four; 0 means the pack defaults.
+            case FILL_SENSOR -> 256;
+            case CALENDAR, BLOCK_DETECTOR, PROXIMITY_SENSOR, GEL_PRESSURE_PAD, DROP_SENSOR, GLANCE_SENSOR, SCULK_PASTE -> modes().length;
             default -> 1;
         };
     }
@@ -116,6 +146,15 @@ public enum Part {
             case BOUNCE_BLOB -> new String[] {"", "", "", "reverse", "reverse", "reverse"};
             case SNAP_GEL -> new String[] {"", "", "", "", "crush", "crush", "crush"};
             case SEGMENT_DRIP -> new String[] {"", "", "", "", "hold", "step", "step", "step", "step"};
+            case CALENDAR -> new String[] {"", "day", "moon", "phase"};
+            case BLOCK_DETECTOR -> new String[] {"", "exact"};
+            case PROXIMITY_SENSOR -> new String[] {"", "mobs", "anyone"};
+            case GEL_PRESSURE_PAD -> new String[] {"", "mobs", "players"};
+            case DROP_SENSOR, GLANCE_SENSOR -> new String[] {"", "count"};
+            case SCULK_PASTE -> new String[] {"", "distance"};
+            case PULSE -> new String[] {"", "", "stretch"};
+            case DECODER -> new String[] {"", "bands"};
+            case SEQUENCER -> new String[] {"", "", "", "", "", "clocked", "clocked", "clocked", "clocked", "clocked"};
             default -> NO_MODES;
         };
     }

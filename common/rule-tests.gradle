@@ -48,7 +48,8 @@ tasks.matching { it.name == 'runServer' }.configureEach {
         if (mode == 'groups_off') {
             // every switch off: the mod must boot, load its data and log no errors
             settings.parentFile.mkdirs()
-            def off = ['logic_parts', 'living_parts', 'analog_parts', 'wave_parts', 'full_blocks', 'jade_compat', 'wthit_compat', 'auto_connect']
+            def off = ['logic_parts', 'living_parts', 'analog_parts', 'wave_parts', 'full_blocks', 'sensor_parts', 'timing_parts', 'display_parts',
+                    'paste_variants', 'paste_probe', 'signal_goggles', 'paste_crawler', 'jade_compat', 'wthit_compat', 'auto_connect']
             settings.text = '{\n' + off.collect { '  "' + it + '": false' }.join(',\n') + '\n}\n'
             project.delete(new File(testDir, 'world'), new File(testDir, 'logs'))
         } else {
