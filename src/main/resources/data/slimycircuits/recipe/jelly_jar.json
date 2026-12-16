@@ -1,0 +1,28 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    {
+      "item": "minecraft:stone"
+    },
+    {
+      "item": "minecraft:slime_ball"
+    },
+    {
+      "item": "minecraft:glass_bottle"
+    },
+    {
+      "item": "slimycircuits:redstone_paste"
+    }
+  ],
+  "result": {
+    "id": "slimycircuits:jelly_jar",
+    "count": 1
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:jelly_jar"
+    }
+  ]
+}

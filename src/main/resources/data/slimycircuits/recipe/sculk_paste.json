@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    {
+      "item": "minecraft:sculk"
+    },
+    {
+      "item": "minecraft:slime_ball"
+    },
+    {
+      "item": "slimycircuits:redstone_paste"
+    }
+  ],
+  "result": {
+    "id": "slimycircuits:sculk_paste",
+    "count": 1
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "slimycircuits:sculk_paste"
+    }
+  ]
+}

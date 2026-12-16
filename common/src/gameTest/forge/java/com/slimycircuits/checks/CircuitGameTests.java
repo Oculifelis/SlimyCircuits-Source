@@ -199,6 +199,91 @@ public final class CircuitGameTests {
     @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
     public static void nlcSegmentDrip(GameTestHelper h) { NlcChecks.segmentDrip(h); }
 
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void nlcFillSensor(GameTestHelper h) { NlcChecks.fillSensor(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200, batch = "time_of_day")
+    public static void nlcCalendar(GameTestHelper h) { NlcChecks.calendar(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void nlcBlockDetector(GameTestHelper h) { NlcChecks.blockDetector(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200, batch = "sensor_proximity_sensor")
+    public static void nlcProximitySensor(GameTestHelper h) { NlcChecks.proximitySensor(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200, batch = "sensor_gel_pressure_pad")
+    public static void nlcGelPressurePad(GameTestHelper h) { NlcChecks.gelPressurePad(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200, batch = "sensor_drop_sensor")
+    public static void nlcDropSensor(GameTestHelper h) { NlcChecks.dropSensor(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200, batch = "sensor_glance_sensor")
+    public static void nlcGlanceSensor(GameTestHelper h) { NlcChecks.glanceSensor(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200, batch = "sensor_sculk_paste")
+    public static void nlcSculkPaste(GameTestHelper h) { NlcChecks.sculkPaste(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void nlcDecoder(GameTestHelper h) { NlcChecks.decoder(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void nlcSequencer(GameTestHelper h) { NlcChecks.sequencer(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void nlcStateCell(GameTestHelper h) { NlcChecks.stateCell(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void nlcPulseExtender(GameTestHelper h) { NlcChecks.pulseExtender(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void nlcJellyJar(GameTestHelper h) { NlcChecks.jellyJar(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 400)
+    public static void nlcCombinationPad(GameTestHelper h) { NlcChecks.combinationPad(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void nlcWaxSeal(GameTestHelper h) { NlcChecks.waxSeal(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void nlcWaxEdges(GameTestHelper h) { NlcChecks.waxEdges(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void nlcPager(GameTestHelper h) { NlcChecks.pager(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void nlcCrossover(GameTestHelper h) { NlcChecks.crossover(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void displayNumber(GameTestHelper h) { DisplayChecks.numberDisplay(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void displayTinyLamp(GameTestHelper h) { DisplayChecks.tinyLamp(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void displayGlowPaste(GameTestHelper h) { DisplayChecks.glowPaste(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void displayGhostPaste(GameTestHelper h) { DisplayChecks.ghostPaste(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void displaySignalMeter(GameTestHelper h) { DisplayChecks.signalMeter(h, com.slimycircuits.mod.SlimyCircuits.SIGNAL_METER.get().defaultBlockState()); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void displayGraphPanel(GameTestHelper h) { DisplayChecks.graphPanel(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void displayGraphJoin(GameTestHelper h) { DisplayChecks.graphJoin(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void displayPasteProbe(GameTestHelper h) { DisplayChecks.pasteProbe(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 200)
+    public static void displayGoggles(GameTestHelper h) {
+        var st = new net.minecraft.world.item.ItemStack(com.slimycircuits.mod.SlimyCircuits.SIGNAL_GOGGLES.get());
+        DisplayChecks.goggles(h, h.makeMockPlayer(), st, st.getItem() instanceof net.minecraft.world.item.ArmorItem a
+                && a.getEquipmentSlot() == net.minecraft.world.entity.EquipmentSlot.HEAD);
+    }
+
     @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 450)
     public static void nlcGaltonGel(GameTestHelper h) { NlcSaveChecks.galtonGel(h); }
 
@@ -285,4 +370,33 @@ public final class CircuitGameTests {
 
     @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 100)
     public static void blockPickaxeTags(GameTestHelper h) { BlockChecks.pickaxeTags(h); }
+
+    static {
+        CrawlerChecks.reload = c -> {
+            var copy = com.slimycircuits.core.CrawlerBase.create.apply(c.level());
+            copy.load(c.saveWithoutId(new net.minecraft.nbt.CompoundTag()));
+            return copy;
+        };
+    }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = CrawlerChecks.TICKS, batch = "crawler_picks_up")
+    public static void crawlerPicksUp(GameTestHelper h) { CrawlerChecks.picksUp(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = CrawlerChecks.TICKS, batch = "crawler_follows_trail")
+    public static void crawlerFollowsTrail(GameTestHelper h) { CrawlerChecks.followsTrail(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = CrawlerChecks.TICKS, batch = "crawler_drops_at_end")
+    public static void crawlerDropsAtEnd(GameTestHelper h) { CrawlerChecks.dropsAtEnd(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 100)
+    public static void crawlerSavesCargo(GameTestHelper h) { CrawlerChecks.savesCargo(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = CrawlerChecks.TICKS, batch = "crawler_climbs_step")
+    public static void crawlerClimbsStep(GameTestHelper h) { CrawlerChecks.climbsStep(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = CrawlerChecks.TICKS, batch = "crawler_shared_trail")
+    public static void crawlerSharedTrail(GameTestHelper h) { CrawlerChecks.sharedTrail(h); }
+
+    @GameTest(templateNamespace = "slimycircuits", template = "qol_room", timeoutTicks = 100)
+    public static void crawlerTames(GameTestHelper h) { CrawlerChecks.tames(h); }
 }

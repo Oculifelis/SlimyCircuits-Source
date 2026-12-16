@@ -24,7 +24,8 @@ import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.SlabType;
 
-public class CircuitRenderer implements BlockEntityRenderer<CircuitEntity> {
+/** Draws circuit faces and any other block entity whose look is a list of mesh quads (the Signal Meter bar). */
+public class CircuitRenderer<T extends net.minecraft.world.level.block.entity.BlockEntity & com.slimycircuits.core.Drawn> implements BlockEntityRenderer<T> {
     /** Renderers are rebuilt on every resource reload, so the paste tint table is read here. */
     public CircuitRenderer(BlockEntityRendererProvider.Context ctx) {
         com.slimycircuits.core.FundLink.applyClient();
@@ -49,16 +50,18 @@ public class CircuitRenderer implements BlockEntityRenderer<CircuitEntity> {
         return sp;
     }
 
-    /** Both windings of each quad, so a face reads from either side of a thin layer. */
-    private static void put(PoseStack.Pose m, VertexConsumer vc, List<Mesh.Quad> quads, boolean glow, boolean glowing, int light) {
+    /** Both windings of each quad, so a face reads from either side of a thin layer. Ghost Paste goes out in its own see-through pass. */
+    private static void put(PoseStack.Pose m, VertexConsumer vc, List<Mesh.Quad> quads, boolean glow, boolean glowing, int light, boolean ghosts) {
+        float alpha = ghosts ? Mesh.GHOST[3] : 1f;
         for (Mesh.Quad q : quads) {
-            if (glow && q.glow != glowing) continue;
+            if (q.ghost != ghosts) continue;
+            if (!ghosts && glow && q.glow != glowing) continue;
             TextureAtlasSprite sp = sprite(q);
             for (int pass = 0; pass < 2; pass++) {
                 for (int k = 0; k < 4; k++) {
                     int i = pass == 0 ? k : 3 - k;
                     vc.addVertex(m, q.p[i * 3], q.p[i * 3 + 1], q.p[i * 3 + 2])
-                            .setColor(q.r, q.g, q.b, 1f)
+                            .setColor(q.r, q.g, q.b, alpha)
                             .setUv(sp.getU(q.uv[i * 2]), sp.getV(q.uv[i * 2 + 1]))
                             .setOverlay(OverlayTexture.NO_OVERLAY)
                             .setLight(light)
@@ -69,14 +72,16 @@ public class CircuitRenderer implements BlockEntityRenderer<CircuitEntity> {
     }
 
     @Override
-    public void render(CircuitEntity be, float partial, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+    public void render(T be, float partial, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         List<Mesh.Quad> quads = be.quads();
         if (!quads.isEmpty()) {
             boolean glow = com.slimycircuits.core.FundLink.glow() && quads.stream().anyMatch(q -> q.glow);
-            put(pose.last(), buffers.getBuffer(RenderType.cutout()), quads, glow, false, light);
-            if (glow) put(pose.last(), buffers.getBuffer(com.fundamentum.client.Emissive.solid(InventoryMenu.BLOCK_ATLAS)), quads, true, true, 0xF000F0);
+            put(pose.last(), buffers.getBuffer(RenderType.cutout()), quads, glow, false, light, false);
+            if (glow) put(pose.last(), buffers.getBuffer(com.fundamentum.client.Emissive.solid(InventoryMenu.BLOCK_ATLAS)), quads, true, true, 0xF000F0, false);
+            if (quads.stream().anyMatch(q -> q.ghost))
+                put(pose.last(), buffers.getBuffer(RenderType.entityTranslucent(InventoryMenu.BLOCK_ATLAS)), quads, false, false, light, true);
         }
-        if (be.cover != null && be.count() == 1) renderCover(be, pose, buffers, light, overlay);
+        if (be instanceof CircuitEntity c && c.cover != null && c.count() == 1) renderCover(c, pose, buffers, light, overlay);
     }
 
     private void renderCover(CircuitBE be, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {

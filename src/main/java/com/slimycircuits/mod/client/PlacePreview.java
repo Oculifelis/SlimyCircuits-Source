@@ -36,7 +36,9 @@ public final class PlacePreview {
     public static void render(RenderLevelStageEvent e) {
         if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
         Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null) Mesh.setReveal(com.slimycircuits.core.FundLink.ghostReveal() && Interact.reveals(mc.player));
         if (mc.player == null || mc.level == null || mc.options.hideGui) return;
+        drawOverlay(e, mc);
         if (!(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return;
         ItemStack stack = mc.player.getMainHandItem();
         if (!(stack.getItem() instanceof CircuitItem)) stack = mc.player.getItemInHand(InteractionHand.OFF_HAND);
@@ -72,6 +74,40 @@ public final class PlacePreview {
             }
         }
         pose.popPose();
+        buffers.endBatch(type);
+    }
+
+    /** The Paste Probe's traced network and the Signal Goggles' labels. */
+    private static void drawOverlay(RenderLevelStageEvent e, Minecraft mc) {
+        Vec3 cam = e.getCamera().getPosition();
+        List<com.slimycircuits.core.Overlay.Piece> pieces = com.slimycircuits.core.Overlay.collect(mc.level, mc.player, cam.x, cam.y, cam.z);
+        if (pieces.isEmpty()) return;
+        PoseStack pose = e.getPoseStack();
+        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        RenderType type = RenderType.entityTranslucent(InventoryMenu.BLOCK_ATLAS);
+        VertexConsumer vc = buffers.getBuffer(type);
+        var atlas = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+        for (com.slimycircuits.core.Overlay.Piece pc : pieces) {
+            pose.pushPose();
+            pose.translate(pc.pos().getX() - cam.x, pc.pos().getY() - cam.y, pc.pos().getZ() - cam.z);
+            PoseStack.Pose m = pose.last();
+            for (Mesh.Quad q : pc.quads()) {
+                TextureAtlasSprite sp = atlas.apply(ResourceLocation.parse(q.sprite));
+                for (int pass = 0; pass < 2; pass++) {
+                    float sg = pass == 0 ? 1 : -1;
+                    for (int k = 0; k < 4; k++) {
+                        int i = pass == 0 ? k : 3 - k;
+                        vc.addVertex(m, q.p[i * 3], q.p[i * 3 + 1], q.p[i * 3 + 2])
+                                .setColor(q.r, q.g, q.b, 1f)
+                                .setUv(sp.getU(q.uv[i * 2]), sp.getV(q.uv[i * 2 + 1]))
+                                .setOverlay(OverlayTexture.NO_OVERLAY)
+                                .setLight(LIGHT)
+                                .setNormal(m, q.nx * sg, q.ny * sg, q.nz * sg);
+                    }
+                }
+            }
+            pose.popPose();
+        }
         buffers.endBatch(type);
     }
 }

@@ -25,6 +25,25 @@ class SafetyTest {
     }
 
     @Test
+    void longPackSettingsSurviveSaving() {
+        Face face = new Face();
+        face.kind = Face.PART;
+        for (Part part : new Part[]{Part.GRAPH_PANEL, Part.JELLY_JAR, Part.STATE_CELL, Part.SEQUENCER}) {
+            face.part = part.ordinal();
+            face.setting = 86;
+            assertEquals(86, Face.load(face.save(), 0).setting);
+        }
+        for (int index = 0; index < 87; index++) {
+            for (boolean clocked : new boolean[]{false, true}) {
+                int setting = Living.sequencerSetting(index, clocked);
+                assertEquals(index, Living.sequencerIndex(setting, 87));
+                assertEquals(clocked, Living.sequencerClocked(setting));
+                if (index < 5) assertEquals(index + (clocked ? 5 : 0), setting);
+            }
+        }
+    }
+
+    @Test
     void hugeStrideNeverWrapsRound() {
         Face[] faces = new Face[6];
         for (int i = 0; i < 6; i++) {

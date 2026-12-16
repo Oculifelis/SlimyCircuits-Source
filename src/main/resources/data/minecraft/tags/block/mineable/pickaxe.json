@@ -12,6 +12,10 @@
     {
       "id": "slimycircuits:galton_gel",
       "required": false
+    },
+    {
+      "id": "slimycircuits:signal_meter",
+      "required": false
     }
   ]
 }

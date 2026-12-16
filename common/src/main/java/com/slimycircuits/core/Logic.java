@@ -80,6 +80,7 @@ public final class Logic {
             Face f = be.face(s);
             if (f != null && f.isComponent()) tickFace(level, pos, be, s, f, now);
         }
+        be.nudged = false;
     }
 
     private static void apply(Level level, BlockPos pos, CircuitBE be, int s, Face f, int v) {
@@ -220,7 +221,11 @@ public final class Logic {
                 if (in != was) {
                     f.aux = in ? 1 : 0;
                     be.setChanged();
-                    if (in == (f.setting == 0)) f.due = now + PULSE_LEN;
+                    int mode = Math.floorMod(f.setting, 3);
+                    if (mode == 2) {
+                        // Stretch: each rising edge (re)starts a long pulse.
+                        if (in) f.due = now + stretchTicks(f, CircuitTimings.of(level));
+                    } else if (in == (mode == 0)) f.due = now + PULSE_LEN;
                 }
                 apply(level, pos, be, s, f, now < f.due ? 15 : 0);
             }
@@ -773,6 +778,161 @@ public final class Logic {
                 int v = Living.rippleLevel(f.getD(0));
                 applyOuts(level, pos, be, f, Face.withOut(Face.withOut(0, sup, v), front, v), v);
             }
+            case FILL_SENSOR -> {
+                if (now % 2 != 0) return;
+                CircuitTimings t = CircuitTimings.of(level);
+                int v = rearValue(level, pos, s, rear);
+                apply(level, pos, be, s, f, Sensors.fillOutput(f.power > 0, v, Sensors.fillOn(f, t), Sensors.fillOff(f, t)) ? 15 : 0);
+            }
+            case CALENDAR -> {
+                if (!Beat.due(now, pos, s, CircuitTimings.of(level).calendarBeat) && now - f.start > 1) return;
+                apply(level, pos, be, s, f, Sensors.calendar(f.setting, Ids.dayTime(level), Ids.moonPhase(level, pos)));
+            }
+            case BLOCK_DETECTOR -> {
+                if (!be.nudged && !Beat.due(now, pos, s, CircuitTimings.of(level).detectorBeat) && now - f.start > 1) return;
+                BlockPos q = pos.relative(front);
+                BlockState sample = WorldSensors.sample(f);
+                boolean on = sample != null && level.hasChunkAt(q) && WorldSensors.matches(sample, level.getBlockState(q), f.setting == 1);
+                apply(level, pos, be, s, f, on ? 15 : 0);
+            }
+            case PROXIMITY_SENSOR -> {
+                CircuitTimings t = CircuitTimings.of(level);
+                if (!Beat.due(now, pos, s, t.proximityBeat) && now - f.start > 1) return;
+                apply(level, pos, be, s, f, WorldSensors.proximity(level, pos, s, f.setting, t.proximityRange));
+            }
+            case GEL_PRESSURE_PAD -> {
+                if (!Beat.due(now, pos, s, CircuitTimings.of(level).padBeat) && now - f.start > 1) return;
+                apply(level, pos, be, s, f, WorldSensors.pad(level, pos, s, f.setting));
+            }
+            case DROP_SENSOR -> {
+                if (!Beat.due(now, pos, s, CircuitTimings.of(level).dropBeat) && now - f.start > 1) return;
+                apply(level, pos, be, s, f, WorldSensors.drops(level, pos, front, f.text, f.setting == 1));
+            }
+            case GLANCE_SENSOR -> {
+                CircuitTimings t = CircuitTimings.of(level);
+                if (!Beat.due(now, pos, s, t.glanceBeat) && now - f.start > 1) return;
+                apply(level, pos, be, s, f, WorldSensors.glance(level, pos, s, t.glanceRange, f.setting == 1));
+            }
+            case NUMBER_DISPLAY -> {
+                // Shows the strongest signal into its back or either side; gives no output of its own.
+                int v = Math.max(input(level, pos, s, rear), sides(level, pos, s, f));
+                if (f.count != v) {
+                    f.count = v;
+                    be.sync();
+                }
+            }
+            case GRAPH_PANEL -> {
+                // Each panel keeps the strongest signal into it from any side; the graph plots the strongest of its panels.
+                int v = 0;
+                for (Direction d : Dirs.plane(sup)) v = Math.max(v, input(level, pos, s, d));
+                if (f.count != v) {
+                    f.count = v;
+                    be.sync();
+                }
+            }
+            case TINY_LAMP -> {
+                // Lit from any side. The level is kept for the drawn shade; the part gives no output.
+                int v = 0;
+                for (Direction d : Dirs.plane(sup)) v = Math.max(v, input(level, pos, s, d));
+                if (f.count != v) {
+                    f.count = v;
+                    be.sync();
+                }
+            }
+            case CROSSOVER -> {
+                // One way only: back to front and left to right, each at its own level. The face shows the back line.
+                int straight = input(level, pos, s, rear), across = input(level, pos, s, Dirs.side(sup, front, 1));
+                int outs = Face.withOut(0, front, straight);
+                outs = Face.withOut(outs, Dirs.side(sup, front, -1), across);
+                applyOuts(level, pos, be, f, outs, straight);
+            }
+            case DECODER -> {
+                int bits = Living.decode(input(level, pos, s, rear), Math.floorMod(f.setting, 2));
+                Direction left = Dirs.side(sup, front, 1), right = Dirs.side(sup, front, -1);
+                int outs = Face.withOut(0, left, (bits & 1) != 0 ? 15 : 0);
+                outs = Face.withOut(outs, front, (bits & 2) != 0 ? 15 : 0);
+                outs = Face.withOut(outs, right, (bits & 4) != 0 ? 15 : 0);
+                applyOuts(level, pos, be, f, outs, bits != 0 ? 15 : 0);
+            }
+            case SEQUENCER -> {
+                CircuitTimings t = CircuitTimings.of(level);
+                Direction left = Dirs.side(sup, front, 1), right = Dirs.side(sup, front, -1);
+                Direction on;
+                if (!Living.sequencerClocked(f.setting)) {
+                    int step = t.sequencerSteps[Living.sequencerIndex(f.setting, t.sequencerSteps.length)];
+                    on = switch (Living.loopSide(now, f.start, step)) {
+                        case 0 -> front;
+                        case 1 -> right;
+                        case 2 -> rear;
+                        default -> left;
+                    };
+                } else {
+                    // Clocked: each rising edge on the back walks left, front, right.
+                    boolean in = input(level, pos, s, rear) > 0;
+                    if (in != ((f.aux & 1) != 0)) {
+                        f.aux = in ? 1 : 0;
+                        if (in) f.count = Math.floorMod(f.count, 3) + 1;
+                        be.setChanged();
+                    }
+                    // 0 is the fresh state with nothing on yet
+                    on = f.count == 1 ? left : f.count == 2 ? front : f.count == 3 ? right : null;
+                }
+                applyOuts(level, pos, be, f, on == null ? 0 : Face.withOut(0, on, 15), on == null ? 0 : 15);
+            }
+            case JELLY_JAR -> {
+                // Fills one level a step while the back is on, drains one a step after; each change of input restarts the step.
+                CircuitTimings t = CircuitTimings.of(level);
+                boolean in = input(level, pos, s, rear) > 0;
+                int step = in ? t.jarFill : t.jarDrain[Math.floorMod(f.setting, t.jarDrain.length)];
+                boolean moving = in ? f.count < 15 : f.count > 0;
+                if (!moving) {
+                    if (f.due != 0) { f.due = 0; be.setChanged(); }
+                } else if (f.due == 0 || (f.aux & 1) != (in ? 1 : 0)) {
+                    f.aux = in ? 1 : 0;
+                    f.due = now + step;
+                    be.setChanged();
+                } else if (now >= f.due) {
+                    f.count = Math.max(0, Math.min(15, f.count + (in ? 1 : -1)));
+                    f.due = now + step;
+                    if (Living.jarStage(f.count) != Living.jarStage(f.power)) be.sync();
+                    else be.setChanged();
+                }
+                apply(level, pos, be, s, f, f.count);
+            }
+            case COMBINATION_PAD -> {
+                // extra[2]: buttons pressed so far in this entry; f.due: when a half entry times out; extra[6..7]: open until.
+                if (Interact.expirePadEntry(f, now)) be.sync();
+                apply(level, pos, be, s, f, now < f.getL(6) ? 15 : 0);
+            }
+            case STATE_CELL -> {
+                boolean in = input(level, pos, s, rear) > 0;
+                Direction left = Dirs.side(sup, front, 1), right = Dirs.side(sup, front, -1);
+                if (in != ((f.aux & 1) != 0)) {
+                    f.aux = in ? 1 : 0;
+                    if (in) {
+                        // A rising edge (re)starts the count.
+                        CircuitTimings t = CircuitTimings.of(level);
+                        f.due = now + t.stateCellSeconds[Math.floorMod(f.setting, t.stateCellSeconds.length)] * 20L;
+                    }
+                    be.setChanged();
+                }
+                if (f.due > 0 && input(level, pos, s, left) > 0) {
+                    f.due = 0;
+                    be.setChanged();
+                } else if (f.due > 0 && now >= f.due) {
+                    f.due = 0;
+                    f.setL(0, now + PULSE_LEN);
+                    be.setChanged();
+                }
+                boolean counting = f.due > 0, pulse = now < f.getL(0);
+                int outs = Face.withOut(0, front, counting ? 15 : 0);
+                outs = Face.withOut(outs, right, pulse ? 15 : 0);
+                applyOuts(level, pos, be, f, outs, counting || pulse ? 15 : 0);
+            }
+            case SCULK_PASTE -> {
+                if (be.nudged || now - f.start <= 1 || Beat.due(now, pos, s, 20)) Sculk.listen(level, pos);
+                apply(level, pos, be, s, f, Sculk.output(f, now));
+            }
             case SEGMENT_DRIP -> {
                 if (isSegmentHead(level, pos, s, f)) runSegments(level, pos, be, s, f, now, rear);
                 int lv = Math.min(15, f.count), pulse = now < f.due ? 15 : 0;
@@ -782,6 +942,11 @@ public final class Logic {
                 applyOuts(level, pos, be, f, outs, lv);
             }
         }
+    }
+
+    /** Pulse Former stretch length; the index lives in {@code count}, so old faces start on the first length. */
+    public static int stretchTicks(Face f, CircuitTimings t) {
+        return t.pulseStretchTicks[Math.floorMod(f.count, t.pulseStretchTicks.length)];
     }
 
     /** The face on support s at q when it is the given part, else null. */
@@ -1097,7 +1262,7 @@ public final class Logic {
     public interface Analog { int read(BlockState st, Level level, BlockPos pos, Direction dir); }
     public static Analog ANALOG = (st, level, pos, dir) -> 0;
 
-    private static boolean txActive(Level level, int freq, long now) {
+    public static boolean txActive(Level level, int freq, long now) {
         synchronized (TX_LAST) {
             long[] a = TX_LAST.get(level);
             // -1 means never sent, so a send on world tick 0 still counts; a stale future time never does.

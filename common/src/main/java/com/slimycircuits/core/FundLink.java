@@ -25,13 +25,17 @@ public final class FundLink {
 
     public static final FStreamCodec<TimingsMsg> TIMINGS_CODEC = FStreamCodec.STRING.map(TimingsMsg::new, TimingsMsg::json);
 
-    public static ConfigValue<Boolean> HIGH_CONTRAST, GLOW, HOLOGRAM, ACTIONBAR, AUTO_CONNECT;
+    public static ConfigValue<Boolean> HIGH_CONTRAST, GLOW, HOLOGRAM, ACTIONBAR, AUTO_CONNECT, GLOW_BLOCK_LIGHT, GHOST_REVEAL;
     public static ConfigValue<Double> HOLOGRAM_OPACITY;
+    public static ConfigValue<Boolean> GOGGLES_VANILLA;
+    public static ConfigValue<Integer> GOGGLES_RANGE;
+    public static final int DEF_GOGGLES_RANGE = 16;
+    public static final boolean DEF_GOGGLES_VANILLA = true;
     public static ConfigValue<Integer> RIPPLE_CAP, LICHEN_CAP;
 
     /** Built-in defaults. Glow starts on; the rest match how the mod behaved before these settings existed. */
     public static final boolean DEF_HIGH_CONTRAST = false, DEF_GLOW = true, DEF_HOLOGRAM = true, DEF_ACTIONBAR = true,
-            DEF_AUTO_CONNECT = true;
+            DEF_AUTO_CONNECT = true, DEF_GLOW_BLOCK_LIGHT = true, DEF_GHOST_REVEAL = true;
     /** Every group starts on. */
     public static final boolean DEF_GROUP = true;
     /** The group switches, in {@link Group} order. Read once at startup; a change needs a restart. */
@@ -53,6 +57,10 @@ public final class FundLink {
         RIPPLE_CAP = c.integer("ripple_max_tiles", DEF_RIPPLE_CAP, 0, 4096).side(FConfig.Side.SERVER).category("server");
         LICHEN_CAP = c.integer("lichen_max_tiles", DEF_LICHEN_CAP, 0, 4096).side(FConfig.Side.SERVER).category("server");
         AUTO_CONNECT = c.bool("auto_connect", DEF_AUTO_CONNECT).side(FConfig.Side.SERVER).category("server");
+        GLOW_BLOCK_LIGHT = c.bool("glow_block_light", DEF_GLOW_BLOCK_LIGHT).side(FConfig.Side.SERVER).category("server");
+        GHOST_REVEAL = c.bool("ghost_reveal", DEF_GHOST_REVEAL).side(FConfig.Side.CLIENT).category("display");
+        GOGGLES_RANGE = c.integer("goggles_range", DEF_GOGGLES_RANGE, 4, 32).side(FConfig.Side.CLIENT).category("display");
+        GOGGLES_VANILLA = c.bool("goggles_vanilla_labels", DEF_GOGGLES_VANILLA).side(FConfig.Side.CLIENT).category("display");
         // Startup switches: read here, before the mod registers anything. Server and players need the same values.
         for (Group g : Group.ALL) GROUPS.put(g, c.bool(g.key, DEF_GROUP).side(FConfig.Side.STARTUP).category("modules"));
         for (Group g : Group.ALL) g.set(GROUPS.get(g).getOr(DEF_GROUP));
@@ -61,6 +69,7 @@ public final class FundLink {
         CircuitTimings.lichenCap = () -> LICHEN_CAP.getOr(DEF_LICHEN_CAP);
         Interact.ACTIONBAR = () -> ACTIONBAR.getOr(DEF_ACTIONBAR);
         Interact.AUTO_CONNECT = () -> AUTO_CONNECT.getOr(DEF_AUTO_CONNECT);
+        CircuitBE.GLOW_BLOCK_LIGHT = () -> GLOW_BLOCK_LIGHT.getOr(DEF_GLOW_BLOCK_LIGHT);
         ConfigEvent.listen(changed -> {
             if (CONFIG_ID.equals(changed.id())) applyClient();
         });
@@ -77,6 +86,21 @@ public final class FundLink {
 
     public static boolean glow() {
         return GLOW == null ? DEF_GLOW : GLOW.getOr(DEF_GLOW);
+    }
+
+    /** Client setting: Ghost Paste shows while holding paste or the probe, or wearing goggles. */
+    public static boolean ghostReveal() {
+        return GHOST_REVEAL == null || GHOST_REVEAL.getOr(DEF_GHOST_REVEAL);
+    }
+
+    /** Client setting: how far the Signal Goggles label strengths, in blocks. */
+    public static int gogglesRange() {
+        return GOGGLES_RANGE == null ? DEF_GOGGLES_RANGE : GOGGLES_RANGE.getOr(DEF_GOGGLES_RANGE);
+    }
+
+    /** Client setting: the goggles also label vanilla redstone dust. */
+    public static boolean gogglesVanilla() {
+        return GOGGLES_VANILLA == null ? DEF_GOGGLES_VANILLA : GOGGLES_VANILLA.getOr(DEF_GOGGLES_VANILLA);
     }
 
     public static boolean hologram() {
