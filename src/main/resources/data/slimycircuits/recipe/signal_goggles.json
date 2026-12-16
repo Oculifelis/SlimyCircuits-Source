@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "minecraft:leather",
+    "minecraft:glass_pane",
+    "minecraft:glass_pane",
+    "minecraft:comparator",
+    "slimycircuits:redstone_paste"
+  ],
+  "result": {
+    "id": "slimycircuits:signal_goggles",
+    "count": 1
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:signal_goggles"
+    }
+  ]
+}

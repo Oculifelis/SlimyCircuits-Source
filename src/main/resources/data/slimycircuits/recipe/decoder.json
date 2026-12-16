@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "minecraft:stone",
+    "minecraft:slime_ball",
+    "minecraft:redstone",
+    "minecraft:redstone",
+    "minecraft:redstone",
+    "slimycircuits:redstone_paste"
+  ],
+  "result": {
+    "id": "slimycircuits:decoder",
+    "count": 1
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "slimycircuits:decoder"
+    }
+  ]
+}

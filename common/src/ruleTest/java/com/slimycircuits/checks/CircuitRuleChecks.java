@@ -77,6 +77,14 @@ public final class CircuitRuleChecks {
         f.kind = Face.PART;
         f.part = Part.AND.ordinal();
         require(Face.load(f.save(), 0).kind == Face.NONE, "a saved part of a switched-off family is dropped");
+        for (Part p : new Part[] {Part.PROXIMITY_SENSOR, Part.SEQUENCER, Part.NUMBER_DISPLAY, Part.GRAPH_PANEL}) {
+            f.part = p.ordinal();
+            require(Face.load(f.save(), 0).kind == Face.NONE, "a saved " + p + " is dropped while its family is off");
+        }
+        Face glow = Face.paste();
+        glow.aux |= Face.GLOW;
+        Face back = Face.load(glow.save(), 0);
+        require(back.kind == Face.PASTE && (back.aux & Face.VARIANTS) == 0, "saved Glow Paste loads as plain paste while the variants are off");
         be.faces[Direction.DOWN.ordinal()] = Face.paste();
         Logic.tick(level, pos, be);
     }

@@ -48,6 +48,15 @@ public final class QolChecks {
         h.assertTrue(source.hasArm(Direction.EAST) && neighbour.hasArm(Direction.WEST), "reciprocal arms point at each other");
         h.assertTrue(source.pasteAmount() == 1 && Face.load(neighbour.save(), 0).pasteAmount() == 2, "paid centre and arms survive saving");
         h.assertTrue(Interact.placePaste(level, player, left.below(), Direction.UP, edge, 2) == 0, "repeating the join spends nothing");
+        for (int variant : new int[]{Face.GLOW, Face.GHOST}) {
+            level.removeBlock(left, false);
+            neighbour.arms = 0;
+            neighbour.aux = variant;
+            h.assertTrue(Interact.placePaste(level, player, left.below(), Direction.UP, edge, 2) == 1, "plain paste pays for its own arm only");
+            h.assertTrue(neighbour.arms == 0 && neighbour.pasteAmount() == 1, "plain paste cannot add a refundable variant arm");
+            level.removeBlock(left, false);
+            h.assertTrue(Interact.placePaste(level, player, left.below(), Direction.UP, edge, 2, variant) == 2, "matching paste buys both arms");
+        }
         h.succeed();
     }
 

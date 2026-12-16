@@ -33,6 +33,8 @@ class GroupTest {
         assertEquals(13, n.get(Group.LIVING_PARTS));
         assertEquals(11, n.get(Group.ANALOG_PARTS));
         assertEquals(3, n.get(Group.WAVE_PARTS));
+        assertEquals(8, n.get(Group.SENSOR_PARTS));
+        assertEquals(6, n.get(Group.TIMING_PARTS));
         assertNull(n.get(Group.FULL_BLOCKS), "full blocks are not surface parts");
     }
 

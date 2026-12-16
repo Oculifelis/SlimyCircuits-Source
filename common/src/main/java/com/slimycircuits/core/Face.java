@@ -43,6 +43,13 @@ public final class Face {
     public int outs;
     /** Extra state of the living parts (chaos position, charge, held values). */
     public final int[] extra = new int[EXTRA];
+    /** Text the part remembers, such as a Block Detector or Drop Sensor sample; empty for none. Saved by the block. */
+    public String text = "";
+    /** Player who sealed the face with wax, or null. Saved by the block. */
+    public java.util.UUID owner;
+    /** Parsed form of {@link #text}, kept while the text stays the same. Not saved. */
+    public Object parsed;
+    public String parsedFrom;
 
     public int out(Direction d) { return outs >> (d.ordinal() * 4) & 15; }
 
@@ -83,6 +90,16 @@ public final class Face {
     public boolean paidCentre() { return arms == 0 || (aux & 1) != 0; }
 
     public int pasteAmount() { return Integer.bitCount(arms) + (paidCentre() ? 1 : 0); }
+
+    /** Paste variants, kept in the paste-only aux bits beside the paid centre bit. 0 is plain paste. */
+    public static final int GLOW = 2, GHOST = 4, VARIANTS = GLOW | GHOST;
+
+    /** The paste variant of this face: 0, {@link #GLOW} or {@link #GHOST}. */
+    public int variant() { return kind == PASTE ? aux & VARIANTS : 0; }
+
+    public boolean isGlow() { return variant() == GLOW; }
+
+    public boolean isGhost() { return variant() == GHOST; }
 
     public boolean isComponent() {
         return kind >= REPEATER;
@@ -201,9 +218,17 @@ public final class Face {
         if (kind == PART) {
             Part p = Part.ALL[part];
             // Parts whose setting list comes from the pack keep any setting the pack may offer; the rest clamp to their own list.
-            int top = p.packSettings() ? PACK_SETTING_MAX : p.settingCount() - 1;
+            int top = switch (p) {
+                case STATE_CELL, JELLY_JAR, GRAPH_PANEL, SEQUENCER -> Integer.MAX_VALUE;
+                default -> p.packSettings() ? PACK_SETTING_MAX : p.settingCount() - 1;
+            };
             setting = Math.max(0, Math.min(top, setting));
         } else setting = 0;
+        if (kind == PASTE) {
+            // one variant at most; with the variants switched off the face stays as plain paste
+            aux &= 1 | VARIANTS;
+            if ((aux & VARIANTS) == VARIANTS || !Group.PASTE_VARIANTS.on()) aux &= 1;
+        }
         if (pending < -1 || pending > 15) pending = -1;
         count = Math.max(0, count);
         return this;

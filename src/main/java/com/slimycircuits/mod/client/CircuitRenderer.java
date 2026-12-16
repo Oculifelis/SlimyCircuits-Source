@@ -34,7 +34,8 @@ import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-public class CircuitRenderer implements BlockEntityRenderer<CircuitEntity, CircuitRenderer.State> {
+/** Draws circuit faces and any other block entity whose look is a list of mesh quads (the Signal Meter bar). */
+public class CircuitRenderer<T extends net.minecraft.world.level.block.entity.BlockEntity & com.slimycircuits.core.Drawn> implements BlockEntityRenderer<T, CircuitRenderer.State> {
     private static final int FULL_BRIGHT = 0xF000F0;
 
     public static final class State extends BlockEntityRenderState {
@@ -65,11 +66,15 @@ public class CircuitRenderer implements BlockEntityRenderer<CircuitEntity, Circu
     }
 
     @Override
-    public void extractRenderState(CircuitEntity be, State state, float partial, Vec3 camera, ModelFeatureRenderer.@Nullable CrumblingOverlay crumbling) {
+    public void extractRenderState(T be, State state, float partial, Vec3 camera, ModelFeatureRenderer.@Nullable CrumblingOverlay crumbling) {
         BlockEntityRenderer.super.extractRenderState(be, state, partial, camera, crumbling);
         state.quads = be.quads();
-        state.cover = be.cover != null && be.count() == 1 ? be.cover : null;
-        state.coverSide = be.firstIndex();
+        if (be instanceof CircuitEntity c) {
+            state.cover = c.cover != null && c.count() == 1 ? c.cover : null;
+            state.coverSide = c.firstIndex();
+        } else {
+            state.cover = null;
+        }
     }
 
     /** The quad's block atlas sprite, looked up once and kept on the quad until the mesh is rebuilt. */
@@ -80,16 +85,18 @@ public class CircuitRenderer implements BlockEntityRenderer<CircuitEntity, Circu
         return sp;
     }
 
-    /** Both windings of each quad, so a face reads from either side of a thin layer. */
-    private static void put(PoseStack.Pose m, VertexConsumer vc, List<Mesh.Quad> quads, boolean glow, boolean glowing, int light) {
+    /** Both windings of each quad, so a face reads from either side of a thin layer. Ghost Paste goes out in its own see-through pass. */
+    private static void put(PoseStack.Pose m, VertexConsumer vc, List<Mesh.Quad> quads, boolean glow, boolean glowing, int light, boolean ghosts) {
+        float alpha = ghosts ? Mesh.GHOST[3] : 1f;
         for (Mesh.Quad q : quads) {
-            if (glow && q.glow != glowing) continue;
+            if (q.ghost != ghosts) continue;
+            if (!ghosts && glow && q.glow != glowing) continue;
             TextureAtlasSprite sp = sprite(q);
             for (int pass = 0; pass < 2; pass++) {
                 for (int k = 0; k < 4; k++) {
                     int i = pass == 0 ? k : 3 - k;
                     vc.addVertex(m, q.p[i * 3], q.p[i * 3 + 1], q.p[i * 3 + 2])
-                            .setColor(q.r, q.g, q.b, 1f)
+                            .setColor(q.r, q.g, q.b, alpha)
                             .setUv(sp.getU(q.uv[i * 2]), sp.getV(q.uv[i * 2 + 1]))
                             .setOverlay(OverlayTexture.NO_OVERLAY)
                             .setLight(light)
@@ -107,10 +114,14 @@ public class CircuitRenderer implements BlockEntityRenderer<CircuitEntity, Circu
             boolean glow = com.slimycircuits.core.FundLink.glow() && quads.stream().anyMatch(q -> q.glow);
             int light = state.lightCoords;
             collector.submitCustomGeometry(pose, RenderTypes.entityCutout(TextureAtlas.LOCATION_BLOCKS),
-                    (PoseStack.Pose m, VertexConsumer vc) -> put(m, vc, quads, glow, false, light));
+                    (PoseStack.Pose m, VertexConsumer vc) -> put(m, vc, quads, glow, false, light, false));
             if (glow) {
                 collector.submitCustomGeometry(pose, com.fundamentum.client.Emissive.solid(TextureAtlas.LOCATION_BLOCKS),
-                        (PoseStack.Pose m, VertexConsumer vc) -> put(m, vc, quads, true, true, FULL_BRIGHT));
+                        (PoseStack.Pose m, VertexConsumer vc) -> put(m, vc, quads, true, true, FULL_BRIGHT, false));
+            }
+            if (quads.stream().anyMatch(q -> q.ghost)) {
+                collector.submitCustomGeometry(pose, RenderTypes.entityTranslucent(TextureAtlas.LOCATION_BLOCKS),
+                        (PoseStack.Pose m, VertexConsumer vc) -> put(m, vc, quads, false, false, light, true));
             }
         }
         if (state.cover != null) submitCover(state, pose, collector);
